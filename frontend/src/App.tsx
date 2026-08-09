@@ -40,7 +40,7 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
 
 function Dashboard() {
   return (
-    <main className="app-shell min-h-screen w-full relative overflow-hidden bg-gradient-to-br from-[#040609] via-[#090b11] to-[#040507]">
+    <main className="app-shell min-h-screen w-full relative overflow-hidden bg-gradient-to-br from-[#040609] via-[#080d14] to-[#020406] text-slate-200">
       <div className="radar-backdrop" aria-hidden="true">
         <svg viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice">
           <defs>
@@ -71,8 +71,9 @@ function Dashboard() {
       </div>
       <div className="ambient-glow ambient-glow-radar" aria-hidden="true" />
       <div className="ambient-glow ambient-glow-counterbalance" aria-hidden="true" />
+      <div className="shell-vignette" aria-hidden="true" />
       <HeaderControls />
-      <div className="workspace-grid">
+      <div className="workspace-grid grid gap-2 lg:grid-cols-[116px_minmax(0,1fr)_280px] xl:grid-cols-[190px_minmax(0,1fr)_330px]">
         <NavigationRail />
         <GraphWorkspace />
         <NodeInspector />
