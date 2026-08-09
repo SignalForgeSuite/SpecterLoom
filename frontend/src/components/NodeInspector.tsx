@@ -6,7 +6,7 @@ const registrySections = [
 
 export function NodeInspector() {
   return (
-    <aside className="node-inspector relative z-10 bg-slate-950/60 backdrop-blur-3xl border border-white/[0.15] shadow-[inset_0_1px_2px_rgba(255,255,255,0.15),0_16px_48px_rgba(0,0,0,0.7)]" aria-labelledby="inspector-title">
+    <aside className="node-inspector bg-slate-950/70 backdrop-blur-3xl border border-white/[0.12] rounded-2xl shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_20px_50px_rgba(0,0,0,0.8)] relative z-10" aria-labelledby="inspector-title">
       <header className="panel-heading inspector-heading">
         <div>
           <span className="eyebrow">REGISTRY // NULL</span>

@@ -40,7 +40,35 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
 
 function Dashboard() {
   return (
-    <main className="app-shell relative isolate">
+    <main className="app-shell min-h-screen w-full relative overflow-hidden bg-gradient-to-br from-[#040609] via-[#090b11] to-[#040507]">
+      <div className="radar-backdrop" aria-hidden="true">
+        <svg viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <radialGradient id="radarCore" cx="50%" cy="46%" r="52%">
+              <stop offset="0%" stopColor="#7f1d1d" stopOpacity="0.14" />
+              <stop offset="46%" stopColor="#0e7490" stopOpacity="0.055" />
+              <stop offset="100%" stopColor="#020617" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="radarSweep" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#67e8f9" stopOpacity="0" />
+              <stop offset="50%" stopColor="#67e8f9" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="#67e8f9" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="900" fill="url(#radarCore)" />
+          <g className="radar-rings" fill="none" stroke="currentColor">
+            {[110, 210, 320, 440, 570].map((radius) => (
+              <circle key={radius} cx="600" cy="414" r={radius} />
+            ))}
+            <path d="M0 414H1200M600 0V900M176 0L1024 900M1024 0L176 900" />
+            <path d="M600 414L1120 175A570 570 0 0 1 1168 314Z" fill="url(#radarSweep)" stroke="none" />
+          </g>
+          <g className="radar-ticks" stroke="currentColor">
+            <path d="M600 28v18M600 782v18M214 414h18M968 414h18" />
+            <path d="M326 140l13 13M861 675l13 13M326 688l13-13M861 153l13-13" />
+          </g>
+        </svg>
+      </div>
       <div className="ambient-glow ambient-glow-radar" aria-hidden="true" />
       <div className="ambient-glow ambient-glow-counterbalance" aria-hidden="true" />
       <HeaderControls />
