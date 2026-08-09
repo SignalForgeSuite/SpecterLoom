@@ -7,7 +7,7 @@ const navigationGroups = [
 
 export function NavigationRail() {
   return (
-    <nav className="navigation-rail bg-slate-950/60 backdrop-blur-3xl border border-white/[0.15] shadow-[inset_0_1px_2px_rgba(255,255,255,0.15),0_16px_48px_rgba(0,0,0,0.7)]" aria-label="System navigation">
+    <nav className="navigation-rail relative z-10 bg-slate-950/60 backdrop-blur-3xl border border-white/[0.15] shadow-[inset_0_1px_2px_rgba(255,255,255,0.15),0_16px_48px_rgba(0,0,0,0.7)]" aria-label="System navigation">
       <div className="rail-mark" aria-hidden="true">SL<span>02</span></div>
       {navigationGroups.map((group) => (
         <section className="nav-group" key={group.label}>

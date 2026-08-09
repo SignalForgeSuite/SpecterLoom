@@ -40,7 +40,9 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
 
 function Dashboard() {
   return (
-    <main className="app-shell">
+    <main className="app-shell relative isolate">
+      <div className="ambient-glow ambient-glow-radar" aria-hidden="true" />
+      <div className="ambient-glow ambient-glow-counterbalance" aria-hidden="true" />
       <HeaderControls />
       <div className="workspace-grid">
         <NavigationRail />
