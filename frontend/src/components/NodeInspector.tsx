@@ -6,7 +6,7 @@ const registrySections = [
 
 export function NodeInspector() {
   return (
-    <aside className="node-inspector bg-slate-950/70 backdrop-blur-3xl border border-white/[0.12] rounded-2xl shadow-[inset_0_1px_2px_rgba(255,255,255,0.1),0_20px_50px_rgba(0,0,0,0.8)] relative z-10" aria-labelledby="inspector-title">
+    <aside className="node-inspector bg-slate-950/60 backdrop-blur-3xl border border-white/[0.12] rounded-2xl shadow-[inset_0_1px_2px_rgba(255,255,255,0.12),0_20px_50px_rgba(0,0,0,0.6)] relative z-10" aria-labelledby="inspector-title">
       <header className="panel-heading inspector-heading">
         <div>
           <span className="eyebrow">REGISTRY // NULL</span>
@@ -20,7 +20,7 @@ export function NodeInspector() {
               <span>0{index + 1}</span>
               <h3>{section}</h3>
             </div>
-            <p className="font-mono text-xs md:text-sm font-medium text-zinc-300 leading-6">No persisted node selected.</p>
+            <p className="font-mono text-sm tracking-wide text-slate-200">No persisted node selected.</p>
           </section>
         ))}
       </div>
