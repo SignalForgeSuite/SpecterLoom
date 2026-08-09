@@ -65,11 +65,11 @@ export function GraphWorkspace() {
       <header className="panel-heading">
         <div>
           <span className="eyebrow">ENTITY MAPPING CANVAS</span>
-          <h1 id="graph-title">Persisted Relationship Graph</h1>
+          <h1 className="font-sans text-xl font-black uppercase tracking-loose text-white" id="graph-title">Persisted Relationship Graph</h1>
         </div>
         <span className="graph-status"><i /> PERSISTENCE CHANNEL IDLE</span>
       </header>
-      <div className="graph-stage">
+      <div className="graph-stage bg-slate-950 background-size-[32px_32px] bg-[linear-gradient(to_right,rgba(56,189,248,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(56,189,248,0.035)_1px,transparent_1px)] shadow-[inset_0_0_60px_rgba(0,0,0,0.8)]">
         <div ref={containerRef} className="cytoscape-container" aria-label="Empty relationship graph canvas" />
         {isEmpty && (
           <div className="graph-empty-state" aria-live="polite">
