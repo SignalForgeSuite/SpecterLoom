@@ -61,7 +61,7 @@ export function GraphWorkspace() {
   }, [])
 
   return (
-    <section className="graph-workspace" aria-labelledby="graph-title">
+    <section className="graph-workspace relative z-10" aria-labelledby="graph-title">
       <header className="panel-heading">
         <div>
           <span className="eyebrow">ENTITY MAPPING CANVAS</span>
