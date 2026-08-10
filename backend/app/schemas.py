@@ -82,6 +82,14 @@ class DNSTransformResponse(BaseModel):
     evidence: list[EvidenceRead]
 
 
+class RDAPTransformRequest(BaseModel):
+    entity_id: int = Field(ge=1)
+
+
+class RDAPTransformResponse(DNSTransformResponse):
+    """RDAP uses the established transform result envelope."""
+
+
 class HealthResponse(BaseModel):
     status: str
     app: str
