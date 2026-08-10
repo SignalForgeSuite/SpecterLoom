@@ -24,6 +24,10 @@ class EntityType(str, Enum):
     DNS_RECORD = "DNS_RECORD"
     HOST = "HOST"
     SOURCE = "SOURCE"
+    NETWORK = "NETWORK"
+    ASN = "ASN"
+    ORGANIZATION = "ORGANIZATION"
+    REGISTRAR = "REGISTRAR"
 
 
 class EvidenceClass(str, Enum):
