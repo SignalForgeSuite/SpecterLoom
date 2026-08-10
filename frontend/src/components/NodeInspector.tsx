@@ -2,6 +2,11 @@ import type { Entity, Evidence, Relationship, TransformResult } from '../api'
 
 interface Props { selectedEntity: Entity | null; result: TransformResult | null }
 
+function abbreviatedHash(hash: string): string {
+  if (hash.length <= 23) return hash
+  return `${hash.slice(0, 12)}…${hash.slice(-8)}`
+}
+
 function evidenceForRelationship(evidence: Evidence[], relationship: Relationship, entities: Entity[]): Evidence[] {
   const target = entities.find((entity) => entity.id === relationship.target_entity_id)
   const source = entities.find((entity) => entity.id === relationship.source_entity_id)
@@ -23,8 +28,8 @@ export function NodeInspector({ selectedEntity, result }: Props) {
       <header className="panel-heading inspector-heading"><div><span className="eyebrow">REGISTRY // {selectedEntity?.id ?? 'NULL'}</span><h2 className="text-[15px] font-bold tracking-wide text-slate-100" id="inspector-title">SpecterLoom Node Inspector</h2></div></header>
       <div className="inspector-content">
         <section className="registry-section"><div className="registry-title"><span>01</span><h3>Fact Ledger</h3></div>{selectedEntity ? <dl className="fact-ledger"><dt>ENTITY TYPE</dt><dd>{selectedEntity.entity_type}</dd><dt>VALUE</dt><dd>{selectedEntity.value}</dd><dt>ENTITY ID</dt><dd>{selectedEntity.id}</dd><dt>INVESTIGATION ID</dt><dd>{selectedEntity.investigation_id}</dd><dt>CREATED AT</dt><dd>{new Date(selectedEntity.created_at).toLocaleString()}</dd></dl> : <p>No persisted node selected.</p>}</section>
-        <section className="registry-section"><div className="registry-title"><span>02</span><h3>Observation Stream</h3></div>{selectedEntity ? relationships.length ? <ul className="observation-list">{relationships.map((relationship) => <li key={relationship.id}><strong>{relationship.relationship_type}</strong> {relationship.source_entity_id === selectedEntity.id ? '→' : '←'} {otherEntity(relationship)?.value ?? `entity:${relationship.target_entity_id}`}</li>)}</ul> : <p>No relationships linked.</p> : <p>No persisted node selected.</p>}</section>
-        <section className="registry-section"><div className="registry-title"><span>03</span><h3>SHA-256 Hash Verification Tracker</h3></div>{selectedEntity ? linkedEvidence.length ? <ul className="hash-list">{linkedEvidence.map((item) => <li key={item.id} title={item.sha256}>{item.sha256}</li>)}</ul> : <p>No evidence linked.</p> : <p>No persisted node selected.</p>}</section>
+        <section className="registry-section"><div className="registry-title"><span>02</span><h3>Observation Stream</h3></div>{selectedEntity ? relationships.length ? <ul className="observation-list">{relationships.map((relationship) => <li key={relationship.id}><strong>{relationship.relationship_type}</strong><span>{relationship.source_entity_id === selectedEntity.id ? '→' : '←'} {otherEntity(relationship)?.value ?? `entity:${relationship.target_entity_id}`}</span></li>)}</ul> : <p>No relationships linked.</p> : <p>No persisted node selected.</p>}</section>
+        <section className="registry-section"><div className="registry-title"><span>03</span><h3>SHA-256 Hash Verification Tracker</h3></div>{selectedEntity ? linkedEvidence.length ? <ul className="hash-list">{linkedEvidence.map((item) => <li key={item.id} title={item.sha256}><span>SHA-256</span><code>{abbreviatedHash(item.sha256)}</code></li>)}</ul> : <p>No evidence linked.</p> : <p>No persisted node selected.</p>}</section>
       </div>
       <footer className="inspector-footer">SELECTED ENTITY // {selectedEntity?.id ?? 'NONE'}</footer>
     </aside>
