@@ -50,6 +50,10 @@ const NODE_COLORS: Record<Entity['entity_type'], string> = {
   HOST: '#14b8a6',
   DNS_RECORD: '#a78bfa',
   SOURCE: '#94a3b8',
+  NETWORK: '#f59e0b',
+  ASN: '#fb923c',
+  ORGANIZATION: '#facc15',
+  REGISTRAR: '#c084fc',
 }
 
 function Graph3DCanvas({ result, onSelectEntity }: Pick<Props, 'result' | 'onSelectEntity'>) {

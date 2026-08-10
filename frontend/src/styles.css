@@ -237,6 +237,16 @@ button, input { font: inherit; }
 .hash-list li { min-width: 0; padding: 11px 12px; display: grid; gap: 5px; border: 1px solid rgba(110, 231, 183, .18); border-radius: 8px; background: rgba(16, 185, 129, .035); }
 .hash-list span { color: #7da5b4; font-size: 11px; line-height: 1.4; letter-spacing: .08em; }
 .hash-list code { color: #a7f3d0; font: 500 12px/1.5 'IBM Plex Mono', monospace; overflow-wrap: anywhere; }
+.transform-actions { margin: 18px 0 0 25px; display: grid; gap: 12px; }
+.transform-action { display: grid; gap: 5px; }
+.transform-action button { padding: 10px 12px; border: 1px solid rgba(103,232,249,.3); border-radius: 7px; color: #cffafe; background: rgba(8,145,178,.14); text-align: left; cursor: pointer; }
+.transform-action button:hover:not(:disabled) { border-color: rgba(103,232,249,.6); background: rgba(8,145,178,.24); }
+.transform-action button:disabled { opacity: .5; cursor: wait; }
+.transform-action small { color: #7da5b4; font-size: 10px; line-height: 1.5; }
+.transform-feedback { color: #94a3b8; font-size: 10px; letter-spacing: .08em; }
+.transform-feedback.status-success { color: #6ee7b7; }
+.transform-feedback.status-error { color: #fb7185; line-height: 1.5; }
+.transform-feedback.status-running { color: #7dd3fc; }
 
 @keyframes reticle-pulse {
   0%, 100% { opacity: .72; box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
