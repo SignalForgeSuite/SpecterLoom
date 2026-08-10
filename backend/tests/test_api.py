@@ -216,3 +216,43 @@ def test_reopened_investigation_returns_persisted_dns_entities(database_path: Pa
     assert len(detail.json()["entities"]) == 7
     assert len(detail.json()["relationships"]) == 6
     assert len(detail.json()["evidence"]) == 6
+
+
+def test_dns_host_pivot_keeps_selected_host_as_relationship_origin(database_path: Path) -> None:
+    with make_dns_client(database_path) as client:
+        investigation_id = client.post(
+            "/investigations", json={"name": "DNS pivots", "target": "example.com"}
+        ).json()["id"]
+        endpoint = f"/investigations/{investigation_id}/transforms/dns"
+        initial = client.post(endpoint, json={"domain": "example.com"}).json()
+        host = next(item for item in initial["entities"] if item["entity_type"] == "HOST")
+
+        pivot = client.post(
+            endpoint, json={"domain": host["value"], "entity_id": host["id"]}
+        )
+        detail = client.get(f"/investigations/{investigation_id}").json()
+
+    assert pivot.status_code == 200
+    assert any(
+        item["source_entity_id"] == host["id"] for item in pivot.json()["relationships"]
+    )
+    assert not any(
+        item["entity_type"] == "DOMAIN" and item["value"] == host["value"]
+        for item in detail["entities"]
+    )
+
+
+def test_dns_entity_pivot_rejects_mismatched_value(database_path: Path) -> None:
+    with make_dns_client(database_path) as client:
+        investigation_id = client.post(
+            "/investigations", json={"name": "DNS pivots", "target": "example.com"}
+        ).json()["id"]
+        endpoint = f"/investigations/{investigation_id}/transforms/dns"
+        initial = client.post(endpoint, json={"domain": "example.com"}).json()
+        domain = next(item for item in initial["entities"] if item["entity_type"] == "DOMAIN")
+        response = client.post(
+            endpoint, json={"domain": "different.example.com", "entity_id": domain["id"]}
+        )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "DNS target does not match selected entity"

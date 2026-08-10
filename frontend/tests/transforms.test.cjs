@@ -35,6 +35,16 @@ test('successful transform reloads the complete persisted investigation', async 
   assert.deepEqual(calls, ['rdap:3:7', 'reload:3'])
 })
 
+test('DNS pivots identify the persisted origin entity to the backend', async () => {
+  const calls = []
+  await executeEntityTransform(3, entity('HOST', 11), 'dns', {
+    dns: async (investigationId, value, entityId) => { calls.push(`dns:${investigationId}:${value}:${entityId}`) },
+    rdap: async () => {},
+    reload: async () => ({ investigation: { id: 3 }, entities: [], relationships: [], evidence: [] }),
+  })
+  assert.deepEqual(calls, ['dns:3:example.com:11'])
+})
+
 test('failed transform does not reload or replace existing graph state', async () => {
   const existingGraph = { entities: [entity('DOMAIN')] }
   let reloaded = false
