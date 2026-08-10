@@ -1,0 +1,30 @@
+"""FastAPI application factory and default ASGI application."""
+
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+
+from fastapi import FastAPI
+
+from . import models
+from .api import health, investigations
+from .config import settings
+from .database import Base, engine
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+def create_app(*, initialize_database: bool = True) -> FastAPI:
+    application = FastAPI(
+        title=settings.app_name,
+        lifespan=lifespan if initialize_database else None,
+    )
+    application.include_router(health.router)
+    application.include_router(investigations.router)
+    return application
+
+
+app = create_app()

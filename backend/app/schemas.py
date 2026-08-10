@@ -1,0 +1,68 @@
+"""Validated request and response representations for the API."""
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .models import EntityType, EvidenceClass, InvestigationStatus
+
+
+class InvestigationCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=255)
+    target: str = Field(min_length=1, max_length=2048)
+
+
+class InvestigationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    target: str
+    status: InvestigationStatus
+    created_at: datetime
+    updated_at: datetime
+
+
+class EntityRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    investigation_id: int
+    entity_type: EntityType
+    value: str
+    normalized_value: str
+    created_at: datetime
+
+
+class RelationshipRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    investigation_id: int
+    source_entity_id: int
+    target_entity_id: int
+    relationship_type: str
+    created_at: datetime
+
+
+class EvidenceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    investigation_id: int
+    evidence_class: EvidenceClass
+    source_name: str
+    transform_name: str
+    raw_data: str
+    sha256: str
+    created_at: datetime
+
+
+class InvestigationDetail(BaseModel):
+    investigation: InvestigationRead
+    entities: list[EntityRead]
+    relationships: list[RelationshipRead]
+    evidence: list[EvidenceRead]
+
+
+class HealthResponse(BaseModel):
+    status: str
+    app: str
+    database: str

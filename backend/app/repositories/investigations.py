@@ -1,0 +1,29 @@
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from .. import models, schemas
+
+
+def create(session: Session, data: schemas.InvestigationCreate) -> models.Investigation:
+    investigation = models.Investigation(name=data.name, target=data.target)
+    session.add(investigation)
+    session.commit()
+    session.refresh(investigation)
+    return investigation
+
+
+def list_all(session: Session) -> list[models.Investigation]:
+    return list(session.scalars(select(models.Investigation).order_by(models.Investigation.id)))
+
+
+def get_detail(session: Session, investigation_id: int) -> models.Investigation | None:
+    statement = (
+        select(models.Investigation)
+        .where(models.Investigation.id == investigation_id)
+        .options(
+            selectinload(models.Investigation.entities),
+            selectinload(models.Investigation.relationships),
+            selectinload(models.Investigation.evidence),
+        )
+    )
+    return session.scalar(statement)
