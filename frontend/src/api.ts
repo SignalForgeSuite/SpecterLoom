@@ -1,0 +1,48 @@
+export const API_BASE_URL = 'http://127.0.0.1:8000'
+
+export type TransformStatus = 'READY' | 'RUNNING' | 'SUCCESS' | 'ERROR'
+
+export interface Investigation { id: number; name: string; target: string; status: string; created_at: string; updated_at: string }
+export interface Entity { id: number; investigation_id: number; entity_type: 'DOMAIN' | 'IP' | 'HOST' | 'DNS_RECORD' | 'SOURCE'; value: string; normalized_value: string; created_at: string }
+export interface Relationship { id: number; investigation_id: number; source_entity_id: number; target_entity_id: number; relationship_type: string; created_at: string }
+export interface Evidence { id: number; investigation_id: number; evidence_class: string; source_name: string; transform_name: string; raw_data: string; sha256: string; created_at: string }
+export interface TransformResult { investigation_id: number; transform: string; target: string; entities: Entity[]; relationships: Relationship[]; evidence: Evidence[] }
+
+class ApiError extends Error {
+  constructor(message: string, readonly status?: number) { super(message); this.name = 'ApiError' }
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  } catch { throw new ApiError('Backend unavailable') }
+  if (!response.ok) {
+    let detail = ''
+    try {
+      const payload = await response.json() as { detail?: string | Array<{ msg?: string }> }
+      detail = typeof payload.detail === 'string' ? payload.detail : payload.detail?.map((item) => item.msg).filter(Boolean).join('; ') ?? ''
+    } catch { /* Use the status fallback for non-JSON server errors. */ }
+    throw new ApiError(detail || `Backend request failed (${response.status})`, response.status)
+  }
+  return response.json() as Promise<T>
+}
+
+export async function createInvestigation(target: string): Promise<Investigation> {
+  try { return await post('/investigations', { name: `Investigation: ${target}`, target }) }
+  catch (error) {
+    if (error instanceof ApiError && error.message !== 'Backend unavailable') throw new Error(`Investigation creation failed: ${error.message}`)
+    throw error
+  }
+}
+
+export async function executeDnsTransform(id: number, domain: string): Promise<TransformResult> {
+  try { return await post(`/investigations/${id}/transforms/dns`, { domain }) }
+  catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 422) throw new Error(`Invalid domain: ${error.message}`)
+      if (error.message !== 'Backend unavailable') throw new Error(`DNS lookup failed: ${error.message}`)
+    }
+    throw error
+  }
+}
