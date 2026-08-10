@@ -45,6 +45,10 @@ class Graph3DErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 }
 
 const NODE_COLORS: Record<Entity['entity_type'], string> = {
+  PERSON: '#facc15',
+  EMAIL: '#2dd4bf',
+  PHONE: '#e879f9',
+  USERNAME: '#8b5cf6',
   DOMAIN: '#e11d48',
   IP: '#38bdf8',
   HOST: '#14b8a6',

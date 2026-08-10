@@ -118,6 +118,42 @@ class GeocodeTransformResponse(DNSTransformResponse):
     candidates: list[GeocodeCandidate] = Field(default_factory=list)
 
 
+class ContactEntityCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    entity_type: EntityType
+    value: str = Field(min_length=1, max_length=2048)
+    source_name: str = Field(min_length=1, max_length=255)
+    source_reference: str = Field(min_length=1, max_length=4096)
+    raw_observation: str | None = Field(default=None, max_length=10000)
+    evidence_class: EvidenceClass = EvidenceClass.OBSERVATION
+    observed_at: datetime | None = None
+
+    @field_validator("entity_type")
+    @classmethod
+    def contact_type_only(cls, value: EntityType) -> EntityType:
+        if value not in {EntityType.PERSON, EntityType.EMAIL, EntityType.PHONE, EntityType.USERNAME}:
+            raise ValueError("Contact ingestion supports PERSON, EMAIL, PHONE, or USERNAME")
+        return value
+
+    @field_validator("evidence_class")
+    @classmethod
+    def direct_evidence_only(cls, value: EvidenceClass) -> EvidenceClass:
+        if value not in {EvidenceClass.FACT, EvidenceClass.OBSERVATION}:
+            raise ValueError("Contact evidence must be FACT or OBSERVATION")
+        return value
+
+
+class ContactEntityResponse(BaseModel):
+    investigation_id: int
+    entity: EntityRead
+    evidence: EvidenceRead
+    reused: bool
+
+
+class EmailDomainTransformRequest(BaseModel):
+    entity_id: int = Field(ge=1)
+
+
 class HealthResponse(BaseModel):
     status: str
     app: str
