@@ -29,6 +29,10 @@ class EntityType(str, Enum):
     ORGANIZATION = "ORGANIZATION"
     REGISTRAR = "REGISTRAR"
     CERTIFICATE = "CERTIFICATE"
+    BUSINESS = "BUSINESS"
+    ADDRESS = "ADDRESS"
+    LOCATION = "LOCATION"
+    PLACE = "PLACE"
 
 
 class EvidenceClass(str, Enum):
@@ -67,6 +71,7 @@ class Entity(Base):
     entity_type: Mapped[EntityType] = mapped_column(SqlEnum(EntityType, native_enum=False))
     value: Mapped[str] = mapped_column(String(2048))
     normalized_value: Mapped[str] = mapped_column(String(2048))
+    attributes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 

@@ -1,19 +1,20 @@
 import type { EntityType } from '../api'
 
-export type TransformId = 'dns' | 'rdap' | 'ct'
+export type TransformId = 'dns' | 'rdap' | 'ct' | 'geocode'
 
 export interface TransformDefinition {
   id: TransformId
   label: string
   allowedEntityTypes: readonly EntityType[]
   description: string
-  apiAction: 'dns' | 'rdap' | 'ct'
+  apiAction: 'dns' | 'rdap' | 'ct' | 'geocode'
 }
 
 export const TRANSFORM_REGISTRY: readonly TransformDefinition[] = [
   { id: 'dns', label: 'DNS', allowedEntityTypes: ['DOMAIN', 'HOST'], description: 'Resolve infrastructure records.', apiAction: 'dns' },
   { id: 'rdap', label: 'RDAP', allowedEntityTypes: ['DOMAIN', 'IP'], description: 'Retrieve registration and network ownership data.', apiAction: 'rdap' },
   { id: 'ct', label: 'CT', allowedEntityTypes: ['DOMAIN'], description: 'Discover certificate-backed hosts from public CT records.', apiAction: 'ct' },
+  { id: 'geocode', label: 'GEOCODE', allowedEntityTypes: ['BUSINESS', 'ADDRESS', 'PLACE'], description: 'Resolve strong public OpenStreetMap place matches.', apiAction: 'geocode' },
 ]
 
 export function transformsForEntityType(entityType: EntityType): readonly TransformDefinition[] {

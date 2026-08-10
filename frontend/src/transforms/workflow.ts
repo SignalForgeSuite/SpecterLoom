@@ -1,14 +1,15 @@
-import { executeCtTransform, executeDnsTransform, executeRdapTransform, getInvestigation, type Entity, type InvestigationDetail } from '../api'
+import { executeCtTransform, executeDnsTransform, executeGeocodeTransform, executeRdapTransform, getInvestigation, type Entity, type InvestigationDetail } from '../api'
 import { getValidTransform, type TransformId } from './registry'
 
 export interface TransformWorkflowDependencies {
   dns: typeof executeDnsTransform
   rdap: typeof executeRdapTransform
   ct: typeof executeCtTransform
+  geocode: typeof executeGeocodeTransform
   reload: typeof getInvestigation
 }
 
-const defaultDependencies: TransformWorkflowDependencies = { dns: executeDnsTransform, rdap: executeRdapTransform, ct: executeCtTransform, reload: getInvestigation }
+const defaultDependencies: TransformWorkflowDependencies = { dns: executeDnsTransform, rdap: executeRdapTransform, ct: executeCtTransform, geocode: executeGeocodeTransform, reload: getInvestigation }
 
 export async function executeEntityTransform(
   investigationId: number | null,
@@ -25,7 +26,8 @@ export async function executeEntityTransform(
 
   if (transform.apiAction === 'dns') await dependencies.dns(investigationId, entity.value, entity.id)
   else if (transform.apiAction === 'rdap') await dependencies.rdap(investigationId, entity.id)
-  else await dependencies.ct(investigationId, entity.id)
+  else if (transform.apiAction === 'ct') await dependencies.ct(investigationId, entity.id)
+  else await dependencies.geocode(investigationId, entity.id)
 
   return dependencies.reload(investigationId)
 }

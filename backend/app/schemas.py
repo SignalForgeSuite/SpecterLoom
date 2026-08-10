@@ -30,6 +30,7 @@ class EntityRead(BaseModel):
     entity_type: EntityType
     value: str
     normalized_value: str
+    attributes: str | None
     created_at: datetime
 
 
@@ -99,6 +100,22 @@ class CTTransformResponse(DNSTransformResponse):
     """Certificate Transparency uses the established transform result envelope."""
 
     metadata: dict[str, int | bool]
+
+
+class GeocodeTransformRequest(BaseModel):
+    entity_id: int = Field(ge=1)
+
+
+class GeocodeCandidate(BaseModel):
+    display_name: str
+    osm_type: str | None = None
+    osm_id: int | None = None
+
+
+class GeocodeTransformResponse(DNSTransformResponse):
+    status: str
+    message: str | None = None
+    candidates: list[GeocodeCandidate] = Field(default_factory=list)
 
 
 class HealthResponse(BaseModel):
