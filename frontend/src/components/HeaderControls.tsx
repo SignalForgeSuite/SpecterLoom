@@ -1,6 +1,6 @@
 export function HeaderControls() {
   return (
-    <header className="command-header w-full h-auto min-h-[84px] flex flex-wrap xl:flex-nowrap items-center gap-5 px-5 py-4 bg-slate-950/55 backdrop-blur-2xl border border-white/[0.10] rounded-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.06),0_20px_50px_rgba(0,0,0,0.45)] relative z-10">
+    <header className="command-header w-full h-auto min-h-[84px] flex flex-wrap xl:flex-nowrap items-center gap-5 px-5 py-4 bg-slate-950/45 backdrop-blur-2xl border border-cyan-100/[0.14] rounded-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.10),0_18px_45px_rgba(0,0,0,0.5),0_0_24px_rgba(56,189,248,0.04)] relative z-10">
       <div className="case-block">
         <span className="eyebrow">ACTIVE CASE</span>
         <strong>case_id: unassigned_active_file</strong>
