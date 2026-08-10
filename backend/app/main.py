@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import models
-from .api import dns, health, investigations, rdap
+from .api import ct, dns, health, investigations, rdap
 from .config import settings
 from .database import Base, engine
 
@@ -33,6 +33,7 @@ def create_app(*, initialize_database: bool = True) -> FastAPI:
     application.include_router(investigations.router)
     application.include_router(dns.router)
     application.include_router(rdap.router)
+    application.include_router(ct.router)
     return application
 
 

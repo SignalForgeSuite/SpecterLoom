@@ -91,6 +91,16 @@ class RDAPTransformResponse(DNSTransformResponse):
     """RDAP uses the established transform result envelope."""
 
 
+class CTTransformRequest(BaseModel):
+    entity_id: int = Field(ge=1)
+
+
+class CTTransformResponse(DNSTransformResponse):
+    """Certificate Transparency uses the established transform result envelope."""
+
+    metadata: dict[str, int | bool]
+
+
 class HealthResponse(BaseModel):
     status: str
     app: str

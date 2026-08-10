@@ -28,6 +28,7 @@ class EntityType(str, Enum):
     ASN = "ASN"
     ORGANIZATION = "ORGANIZATION"
     REGISTRAR = "REGISTRAR"
+    CERTIFICATE = "CERTIFICATE"
 
 
 class EvidenceClass(str, Enum):

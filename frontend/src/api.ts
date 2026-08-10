@@ -3,7 +3,7 @@ export const API_BASE_URL = 'http://127.0.0.1:8000'
 export type TransformStatus = 'READY' | 'RUNNING' | 'SUCCESS' | 'ERROR'
 
 export interface Investigation { id: number; name: string; target: string; status: string; created_at: string; updated_at: string }
-export type EntityType = 'DOMAIN' | 'IP' | 'HOST' | 'DNS_RECORD' | 'SOURCE' | 'NETWORK' | 'ASN' | 'ORGANIZATION' | 'REGISTRAR'
+export type EntityType = 'DOMAIN' | 'IP' | 'HOST' | 'DNS_RECORD' | 'SOURCE' | 'NETWORK' | 'ASN' | 'ORGANIZATION' | 'REGISTRAR' | 'CERTIFICATE'
 export interface Entity { id: number; investigation_id: number; entity_type: EntityType; value: string; normalized_value: string; created_at: string }
 export interface Relationship { id: number; investigation_id: number; source_entity_id: number; target_entity_id: number; relationship_type: string; created_at: string }
 export interface Evidence { id: number; investigation_id: number; evidence_class: string; source_name: string; transform_name: string; raw_data: string; sha256: string; created_at: string }
@@ -88,6 +88,14 @@ export async function executeRdapTransform(id: number, entityId: number): Promis
       if (error.status === 422) throw new Error(`Transform unsupported: ${error.message}`)
       if (error.message !== 'Backend unavailable') throw new Error(`RDAP lookup unavailable: ${error.message}`)
     }
+    throw error
+  }
+}
+
+export async function executeCtTransform(id: number, entityId: number): Promise<TransformResult> {
+  try { return await post(`/investigations/${id}/transforms/ct`, { entity_id: entityId }) }
+  catch (error) {
+    if (error instanceof ApiError && error.message !== 'Backend unavailable') throw new Error(`CT lookup unavailable: ${error.message}`)
     throw error
   }
 }
