@@ -117,7 +117,7 @@ function Dashboard() {
       <div className="ambient-glow ambient-glow-counterbalance" aria-hidden="true" />
       <div className="shell-vignette" aria-hidden="true" />
       <HeaderControls status={transformStatus} error={error} investigationId={investigationId} onEngage={runTransform} />
-      <div className="workspace-grid grid gap-2 lg:grid-cols-[116px_minmax(0,1fr)_280px] xl:grid-cols-[190px_minmax(0,1fr)_330px]">
+      <div className="workspace-grid grid gap-2 lg:grid-cols-[116px_minmax(0,1fr)_280px] xl:grid-cols-[190px_minmax(0,1fr)_400px]">
         <NavigationRail onOpenHistory={() => { void openHistory() }} />
         <GraphWorkspace result={result} status={transformStatus} onSelectEntity={setSelectedEntity} />
         <NodeInspector selectedEntity={selectedEntity} result={result} />
