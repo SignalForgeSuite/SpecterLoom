@@ -19,6 +19,10 @@ class InvestigationStatus(str, Enum):
 
 
 class EntityType(str, Enum):
+    PERSON = "PERSON"
+    EMAIL = "EMAIL"
+    PHONE = "PHONE"
+    USERNAME = "USERNAME"
     DOMAIN = "DOMAIN"
     IP = "IP"
     DNS_RECORD = "DNS_RECORD"
@@ -73,6 +77,20 @@ class Entity(Base):
     normalized_value: Mapped[str] = mapped_column(String(2048))
     attributes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    evidence: Mapped[list["Evidence"]] = relationship(
+        secondary="entity_evidence", back_populates="entities"
+    )
+
+
+class EntityEvidence(Base):
+    __tablename__ = "entity_evidence"
+
+    entity_id: Mapped[int] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True
+    )
+    evidence_id: Mapped[int] = mapped_column(
+        ForeignKey("evidence.id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class RelationshipEvidence(Base):
@@ -123,4 +141,7 @@ class Evidence(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     relationships: Mapped[list[Relationship]] = relationship(
         secondary="relationship_evidence", back_populates="evidence"
+    )
+    entities: Mapped[list[Entity]] = relationship(
+        secondary="entity_evidence", back_populates="evidence"
     )

@@ -17,6 +17,10 @@ test('registry deterministically exposes only valid transforms', () => {
   assert.deepEqual(ids('ADDRESS'), ['geocode'])
   assert.deepEqual(ids('PLACE'), ['geocode'])
   assert.deepEqual(ids('LOCATION'), [])
+  assert.deepEqual(ids('EMAIL'), ['email-domain'])
+  assert.deepEqual(ids('PHONE'), [])
+  assert.deepEqual(ids('USERNAME'), [])
+  assert.deepEqual(ids('PERSON'), [])
 })
 
 test('workflow requires an active investigation and selected entity', async () => {
@@ -36,6 +40,7 @@ test('successful transform reloads the complete persisted investigation', async 
     rdap: async (investigationId, entityId) => { calls.push(`rdap:${investigationId}:${entityId}`) },
     ct: async () => {},
     geocode: async () => {},
+    emailDomain: async () => {},
     reload: async (investigationId) => { calls.push(`reload:${investigationId}`); return detail },
   })
   assert.equal(result, detail)
@@ -49,6 +54,7 @@ test('DNS pivots identify the persisted origin entity to the backend', async () 
     rdap: async () => {},
     ct: async () => {},
     geocode: async () => {},
+    emailDomain: async () => {},
     reload: async () => ({ investigation: { id: 3 }, entities: [], relationships: [], evidence: [] }),
   })
   assert.deepEqual(calls, ['dns:3:example.com:11'])
@@ -62,6 +68,7 @@ test('failed transform does not reload or replace existing graph state', async (
     rdap: async () => {},
     ct: async () => {},
     geocode: async () => {},
+    emailDomain: async () => {},
     reload: async () => { reloaded = true; throw new Error('unexpected') },
   }), /DNS lookup failed/)
   assert.equal(reloaded, false)
