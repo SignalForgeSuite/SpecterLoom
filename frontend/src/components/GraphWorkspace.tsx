@@ -22,6 +22,7 @@ export function GraphWorkspace({ result, status, onSelectEntity, view, onChangeV
         { selector: 'node[type = "IP"]', style: { 'background-color': '#38bdf8', shape: 'ellipse' } },
         { selector: 'node[type = "HOST"]', style: { 'background-color': '#14b8a6', shape: 'round-rectangle' } },
         { selector: 'node[type = "DNS_RECORD"]', style: { 'background-color': '#a78bfa', shape: 'hexagon' } },
+        { selector: 'node[type = "CERTIFICATE"]', style: { 'background-color': '#f59e0b', shape: 'tag', width: 24, height: 24 } },
         { selector: 'node:selected', style: { 'border-color': '#ffffff', 'border-width': 3 } },
         { selector: 'edge', style: { width: 1, 'line-color': '#264653', 'target-arrow-color': '#38bdf8', 'target-arrow-shape': 'triangle', 'curve-style': 'bezier', label: 'data(label)', color: '#78909c', 'font-size': 7 } },
       ],

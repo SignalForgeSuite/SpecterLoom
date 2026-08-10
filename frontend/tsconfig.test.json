@@ -3,9 +3,11 @@
     "target": "ES2022",
     "module": "CommonJS",
     "moduleResolution": "Node",
+    "ignoreDeprecations": "6.0",
     "strict": true,
     "esModuleInterop": true,
-    "outDir": ".test-build"
+    "outDir": ".test-build",
+    "rootDir": "src"
   },
   "include": ["src/api.ts", "src/transforms/**/*.ts"]
 }

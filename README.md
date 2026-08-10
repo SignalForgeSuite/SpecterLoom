@@ -1,5 +1,8 @@
 # Project SpecterLoom v0.1
 
+Certificate Transparency discovery uses the public crt.sh JSON endpoint. Each transform is
+bounded to 500 source records and reports explicit truncation metadata when more are available.
+
 ### Standalone OSINT Relationship Graph & Evidence Workstation
 An independent research and cyber intelligence data-ingestion asset developed by SkunkWerx Division under Kreative Consulting Labs (KCL).
 

@@ -7,11 +7,12 @@ const entity = (entity_type, id = 7) => ({ id, investigation_id: 3, entity_type,
 const ids = (type) => transformsForEntityType(type).map(({ id }) => id)
 
 test('registry deterministically exposes only valid transforms', () => {
-  assert.deepEqual(ids('DOMAIN'), ['dns', 'rdap'])
+  assert.deepEqual(ids('DOMAIN'), ['dns', 'rdap', 'ct'])
   assert.deepEqual(ids('IP'), ['rdap'])
   assert.deepEqual(ids('HOST'), ['dns'])
   assert.deepEqual(ids('DNS_RECORD'), [])
   assert.deepEqual(ids('NETWORK'), [])
+  assert.deepEqual(ids('CERTIFICATE'), [])
 })
 
 test('workflow requires an active investigation and selected entity', async () => {
@@ -29,6 +30,7 @@ test('successful transform reloads the complete persisted investigation', async 
   const result = await executeEntityTransform(3, entity('DOMAIN'), 'rdap', {
     dns: async () => { calls.push('dns') },
     rdap: async (investigationId, entityId) => { calls.push(`rdap:${investigationId}:${entityId}`) },
+    ct: async () => {},
     reload: async (investigationId) => { calls.push(`reload:${investigationId}`); return detail },
   })
   assert.equal(result, detail)
@@ -40,6 +42,7 @@ test('DNS pivots identify the persisted origin entity to the backend', async () 
   await executeEntityTransform(3, entity('HOST', 11), 'dns', {
     dns: async (investigationId, value, entityId) => { calls.push(`dns:${investigationId}:${value}:${entityId}`) },
     rdap: async () => {},
+    ct: async () => {},
     reload: async () => ({ investigation: { id: 3 }, entities: [], relationships: [], evidence: [] }),
   })
   assert.deepEqual(calls, ['dns:3:example.com:11'])
@@ -51,6 +54,7 @@ test('failed transform does not reload or replace existing graph state', async (
   await assert.rejects(executeEntityTransform(3, entity('DOMAIN'), 'dns', {
     dns: async () => { throw new Error('DNS lookup failed') },
     rdap: async () => {},
+    ct: async () => {},
     reload: async () => { reloaded = true; throw new Error('unexpected') },
   }), /DNS lookup failed/)
   assert.equal(reloaded, false)
