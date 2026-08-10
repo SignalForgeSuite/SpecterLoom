@@ -1,8 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useState } from 'react'
-import { createInvestigation, executeDnsTransform, type Entity, type TransformResult, type TransformStatus } from './api'
+import { createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, type Entity, type Investigation, type TransformResult, type TransformStatus } from './api'
 import { GraphWorkspace } from './components/GraphWorkspace'
 import { HeaderControls } from './components/HeaderControls'
+import { InvestigationHistory } from './components/InvestigationHistory'
 import { NavigationRail } from './components/NavigationRail'
 import { NodeInspector } from './components/NodeInspector'
 
@@ -46,6 +47,11 @@ function Dashboard() {
   const [selectedEntity, setSelectedEntity] = useState<Entity | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [investigationId, setInvestigationId] = useState<number | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [investigations, setInvestigations] = useState<Investigation[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+  const [openingId, setOpeningId] = useState<number | null>(null)
 
   const runTransform = async (domain: string) => {
     setTransformStatus('RUNNING'); setError(null); setSelectedEntity(null)
@@ -58,6 +64,23 @@ function Dashboard() {
       setResult(null); setTransformStatus('ERROR')
       setError(failure instanceof Error ? failure.message : 'DNS lookup failed')
     }
+  }
+
+  const openHistory = async () => {
+    setHistoryOpen(true); setHistoryLoading(true); setHistoryError(null)
+    try { setInvestigations(await listInvestigations()) }
+    catch (failure) { setHistoryError(failure instanceof Error ? failure.message : 'Investigation history unavailable') }
+    finally { setHistoryLoading(false) }
+  }
+
+  const reopenInvestigation = async (investigation: Investigation) => {
+    setOpeningId(investigation.id); setHistoryError(null)
+    try {
+      const detail = await getInvestigation(investigation.id)
+      setResult({ investigation_id: detail.investigation.id, transform: 'PERSISTED', target: detail.investigation.target, entities: detail.entities, relationships: detail.relationships, evidence: detail.evidence })
+      setInvestigationId(detail.investigation.id); setSelectedEntity(null); setTransformStatus('SUCCESS'); setError(null); setHistoryOpen(false)
+    } catch (failure) { setHistoryError(failure instanceof Error ? failure.message : 'Investigation could not be reopened') }
+    finally { setOpeningId(null) }
   }
 
   return (
@@ -95,10 +118,11 @@ function Dashboard() {
       <div className="shell-vignette" aria-hidden="true" />
       <HeaderControls status={transformStatus} error={error} investigationId={investigationId} onEngage={runTransform} />
       <div className="workspace-grid grid gap-2 lg:grid-cols-[116px_minmax(0,1fr)_280px] xl:grid-cols-[190px_minmax(0,1fr)_330px]">
-        <NavigationRail />
+        <NavigationRail onOpenHistory={() => { void openHistory() }} />
         <GraphWorkspace result={result} status={transformStatus} onSelectEntity={setSelectedEntity} />
         <NodeInspector selectedEntity={selectedEntity} result={result} />
       </div>
+      {historyOpen && <InvestigationHistory investigations={investigations} loading={historyLoading} openingId={openingId} error={historyError} onClose={() => setHistoryOpen(false)} onSelect={(investigation) => { void reopenInvestigation(investigation) }} />}
     </main>
   )
 }
