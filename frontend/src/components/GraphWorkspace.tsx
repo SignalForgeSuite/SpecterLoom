@@ -61,7 +61,7 @@ export function GraphWorkspace() {
   }, [])
 
   return (
-    <section className="graph-workspace relative z-10 overflow-hidden rounded-2xl border border-white/[0.10] bg-[#070b12]/55 backdrop-blur-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.06),0_20px_50px_rgba(0,0,0,0.45)]" aria-labelledby="graph-title">
+    <section className="graph-workspace relative z-10 overflow-hidden rounded-2xl border border-cyan-100/[0.14] bg-[#0a1220]/48 backdrop-blur-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.10),0_18px_45px_rgba(0,0,0,0.5),0_0_24px_rgba(56,189,248,0.04)]" aria-labelledby="graph-title">
       <header className="panel-heading">
         <div>
           <span className="eyebrow">ENTITY MAPPING CANVAS</span>
@@ -69,7 +69,7 @@ export function GraphWorkspace() {
         </div>
         <span className="graph-status"><i /> PERSISTENCE CHANNEL IDLE</span>
       </header>
-      <div className="graph-stage shadow-[inset_0_0_60px_rgba(0,0,0,0.65)]">
+      <div className="graph-stage shadow-[inset_0_0_60px_rgba(0,0,0,0.45)]">
         <div ref={containerRef} className="cytoscape-container" aria-label="Empty relationship graph canvas" />
         {isEmpty && (
           <div className="graph-empty-state" aria-live="polite">
