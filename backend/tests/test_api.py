@@ -1,4 +1,7 @@
 from pathlib import Path
+import hashlib
+import json
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,7 +9,9 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base, get_db
+from app.api.dns import get_dns_adapter
 from app.main import create_app
+from app.services.dns_adapter import DNSAdapter
 
 
 @pytest.fixture
@@ -97,3 +102,117 @@ def test_blank_investigation_fields_are_rejected(database_path: Path) -> None:
     with make_client(database_path) as client:
         response = client.post("/investigations", json={"name": "   ", "target": "example.org"})
     assert response.status_code == 422
+
+
+class FakeAnswer(list):
+    @property
+    def rrset(self):
+        return self if self else None
+
+
+class FakeResolver:
+    def __init__(self) -> None:
+        self.answers = {
+            "A": FakeAnswer(["93.184.216.34", "93.184.216.34"]),
+            "AAAA": FakeAnswer(["2606:2800:220:1:248:1893:25c8:1946"]),
+            "MX": FakeAnswer([SimpleNamespace(preference=10, exchange="Mail.EXAMPLE.com.")]),
+            "NS": FakeAnswer([SimpleNamespace(target="NS1.EXAMPLE.com.")]),
+            "TXT": FakeAnswer([SimpleNamespace(strings=(b"v=spf1 ", b"-all"))]),
+            "CNAME": FakeAnswer([SimpleNamespace(target="Alias.EXAMPLE.com.")]),
+        }
+
+    def resolve(self, _domain, record_type, **_kwargs):
+        return self.answers[record_type]
+
+
+def make_dns_client(database_path: Path) -> TestClient:
+    client = make_client(database_path)
+    client.app.dependency_overrides[get_dns_adapter] = lambda: DNSAdapter(FakeResolver())
+    return client
+
+
+@pytest.mark.parametrize(
+    "domain",
+    [
+        "https://example.com",
+        "example.com/path",
+        "example.com:8080",
+        '"; rm -rf /"',
+        " example.com",
+        "example .com",
+        "localhost",
+        "127.0.0.1",
+        "-bad.example",
+    ],
+)
+def test_dns_transform_rejects_non_domain_input(database_path: Path, domain: str) -> None:
+    with make_dns_client(database_path) as client:
+        investigation_id = client.post(
+            "/investigations", json={"name": "DNS review", "target": "example.com"}
+        ).json()["id"]
+        response = client.post(
+            f"/investigations/{investigation_id}/transforms/dns", json={"domain": domain}
+        )
+    assert response.status_code == 422
+
+
+def test_dns_transform_persists_graph_evidence_and_prevents_duplicates(
+    database_path: Path,
+) -> None:
+    with make_dns_client(database_path) as client:
+        investigation_id = client.post(
+            "/investigations", json={"name": "DNS review", "target": "example.com"}
+        ).json()["id"]
+        endpoint = f"/investigations/{investigation_id}/transforms/dns"
+        first = client.post(endpoint, json={"domain": "EXAMPLE.COM."})
+        second = client.post(endpoint, json={"domain": "example.com"})
+
+    assert first.status_code == 200
+    payload = first.json()
+    assert payload["target"] == "example.com"
+    assert payload["transform"] == "DNSAdapter"
+    assert len(payload["entities"]) == 7
+    assert len(payload["relationships"]) == 6
+    assert len(payload["evidence"]) == 6
+    assert {item["relationship_type"] for item in payload["relationships"]} == {
+        "RESOLVES_TO",
+        "USES_MAILSERVER",
+        "USES_NAMESERVER",
+        "HAS_DNS_RECORD",
+        "ALIASES_TO",
+    }
+    assert len(second.json()["entities"]) == 7
+    assert len(second.json()["relationships"]) == 6
+    assert len(second.json()["evidence"]) == 6
+
+    for evidence in payload["evidence"]:
+        canonical = json.dumps(
+            json.loads(evidence["raw_data"]),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+        )
+        assert evidence["evidence_class"] == "FACT"
+        assert evidence["source_name"] == "DNS"
+        assert evidence["transform_name"] == "DNSAdapter"
+        assert evidence["sha256"] == hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def test_reopened_investigation_returns_persisted_dns_entities(database_path: Path) -> None:
+    with make_dns_client(database_path) as client:
+        investigation_id = client.post(
+            "/investigations", json={"name": "DNS review", "target": "example.com"}
+        ).json()["id"]
+        transformed = client.post(
+            f"/investigations/{investigation_id}/transforms/dns",
+            json={"domain": "sub.example.com"},
+        )
+        assert transformed.status_code == 200
+
+    with make_client(database_path) as reopened_client:
+        detail = reopened_client.get(f"/investigations/{investigation_id}")
+
+    assert detail.status_code == 200
+    assert len(detail.json()["entities"]) == 7
+    assert len(detail.json()["relationships"]) == 6
+    assert len(detail.json()["evidence"]) == 6
