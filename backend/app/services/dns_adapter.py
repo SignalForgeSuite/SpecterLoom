@@ -83,9 +83,13 @@ class DNSAdapter:
         self.resolver.lifetime = 5.0
 
     def run(
-        self, session: Session, investigation: models.Investigation, domain: str
+        self,
+        session: Session,
+        investigation: models.Investigation,
+        domain: str,
+        target: models.Entity | None = None,
     ) -> tuple[list[models.Entity], list[models.Relationship], list[models.Evidence]]:
-        target = self._find_or_create_entity(
+        target = target or self._find_or_create_entity(
             session, investigation.id, models.EntityType.DOMAIN, domain
         )
         records = self._resolve(domain)

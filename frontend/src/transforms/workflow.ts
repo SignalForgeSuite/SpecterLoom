@@ -22,7 +22,7 @@ export async function executeEntityTransform(
   const transform = getValidTransform(transformId, entity.entity_type)
   if (!transform) throw new Error('Transform unsupported for this entity type')
 
-  if (transform.apiAction === 'dns') await dependencies.dns(investigationId, entity.value)
+  if (transform.apiAction === 'dns') await dependencies.dns(investigationId, entity.value, entity.id)
   else await dependencies.rdap(investigationId, entity.id)
 
   return dependencies.reload(investigationId)

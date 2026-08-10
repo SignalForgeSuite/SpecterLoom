@@ -69,8 +69,8 @@ export async function createInvestigation(target: string): Promise<Investigation
   }
 }
 
-export async function executeDnsTransform(id: number, domain: string): Promise<TransformResult> {
-  try { return await post(`/investigations/${id}/transforms/dns`, { domain }) }
+export async function executeDnsTransform(id: number, domain: string, entityId?: number): Promise<TransformResult> {
+  try { return await post(`/investigations/${id}/transforms/dns`, { domain, ...(entityId === undefined ? {} : { entity_id: entityId }) }) }
   catch (error) {
     if (error instanceof ApiError) {
       if (error.status === 422) throw new Error(`Invalid domain: ${error.message}`)

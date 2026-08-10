@@ -64,6 +64,7 @@ class InvestigationDetail(BaseModel):
 
 class DNSTransformRequest(BaseModel):
     domain: str = Field(min_length=1, max_length=253)
+    entity_id: int | None = Field(default=None, ge=1)
 
     @field_validator("domain")
     @classmethod

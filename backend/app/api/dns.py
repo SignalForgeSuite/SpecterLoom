@@ -7,7 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Investigation
+from ..models import Entity, EntityType, Investigation
 from ..schemas import DNSTransformRequest, DNSTransformResponse
 from ..services.dns_adapter import (
     DNSAdapter,
@@ -33,8 +33,17 @@ def run_dns_transform(
     investigation = session.get(Investigation, investigation_id)
     if investigation is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Investigation not found")
+    target = None
+    if data.entity_id is not None:
+        target = session.get(Entity, data.entity_id)
+        if target is None or target.investigation_id != investigation_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entity not found in investigation")
+        if target.entity_type not in {EntityType.DOMAIN, EntityType.HOST}:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="DNS supports DOMAIN and HOST entities only")
+        if target.normalized_value != data.domain:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="DNS target does not match selected entity")
     try:
-        entities, relationships, evidence = adapter.run(session, investigation, data.domain)
+        entities, relationships, evidence = adapter.run(session, investigation, data.domain, target=target)
     except DomainNotFoundError as exc:
         session.rollback()
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
