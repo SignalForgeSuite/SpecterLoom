@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .models import EntityType, EvidenceClass, InvestigationStatus
 
@@ -57,6 +57,26 @@ class EvidenceRead(BaseModel):
 
 class InvestigationDetail(BaseModel):
     investigation: InvestigationRead
+    entities: list[EntityRead]
+    relationships: list[RelationshipRead]
+    evidence: list[EvidenceRead]
+
+
+class DNSTransformRequest(BaseModel):
+    domain: str = Field(min_length=1, max_length=253)
+
+    @field_validator("domain")
+    @classmethod
+    def validate_domain(cls, value: str) -> str:
+        from .services.dns_adapter import normalize_domain
+
+        return normalize_domain(value)
+
+
+class DNSTransformResponse(BaseModel):
+    investigation_id: int
+    transform: str
+    target: str
     entities: list[EntityRead]
     relationships: list[RelationshipRead]
     evidence: list[EvidenceRead]

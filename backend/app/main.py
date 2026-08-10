@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 
 from . import models
-from .api import health, investigations
+from .api import dns, health, investigations
 from .config import settings
 from .database import Base, engine
 
@@ -24,6 +24,7 @@ def create_app(*, initialize_database: bool = True) -> FastAPI:
     )
     application.include_router(health.router)
     application.include_router(investigations.router)
+    application.include_router(dns.router)
     return application
 
 
