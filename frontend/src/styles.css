@@ -234,6 +234,24 @@ button, input { font: inherit; }
 
 .inspector-footer { padding: 10px 13px; border-top: 1px solid rgba(255,255,255,.05); color: #3f4d54; font: 400 9px 'IBM Plex Mono', monospace; letter-spacing: .1em; }
 
+.history-backdrop { position: fixed; z-index: 50; inset: 0; display: flex; justify-content: flex-start; padding: 10px; background: rgba(0, 0, 0, .52); backdrop-filter: blur(4px); }
+.investigation-history { width: min(430px, calc(100vw - 20px)); height: 100%; display: flex; flex-direction: column; border: 1px solid rgba(148, 210, 235, .22); border-radius: 16px; background: rgba(8, 14, 24, .97); box-shadow: 18px 0 60px rgba(0, 0, 0, .65); }
+.history-header { min-height: 68px; padding: 13px 15px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(148, 210, 235, .12); }
+.history-header h2 { margin: 4px 0 0; color: #e2e8f0; font-size: 15px; }
+.history-header button { border: 0; color: #94a3b8; background: transparent; font-size: 25px; cursor: pointer; }
+.history-content { flex: 1; padding: 14px; overflow-y: auto; }
+.history-content > p { color: #94a3b8; }
+.history-error { color: #fb7185 !important; }
+.history-list { margin: 0; padding: 0; list-style: none; }
+.history-list li + li { margin-top: 8px; }
+.history-list button { position: relative; width: 100%; padding: 13px; display: grid; gap: 7px; border: 1px solid rgba(148, 210, 235, .12); border-radius: 10px; color: #94a3b8; background: rgba(255, 255, 255, .025); text-align: left; cursor: pointer; }
+.history-list button:hover:not(:disabled), .history-list button:focus-visible { border-color: rgba(56, 189, 248, .35); background: rgba(56, 189, 248, .06); }
+.history-list button:disabled { cursor: wait; opacity: .65; }
+.history-list strong { color: #e2e8f0; font-size: 13px; overflow-wrap: anywhere; }
+.history-list span, .history-list time { font-size: 10px; overflow-wrap: anywhere; }
+.history-list b { color: #67e8f9; font-weight: 500; }
+.history-list em { position: absolute; right: 12px; bottom: 12px; color: #67e8f9; font-size: 9px; font-style: normal; }
+
 .eyebrow,
 .graph-status,
 .adapter-status,

@@ -7,6 +7,7 @@ export interface Entity { id: number; investigation_id: number; entity_type: 'DO
 export interface Relationship { id: number; investigation_id: number; source_entity_id: number; target_entity_id: number; relationship_type: string; created_at: string }
 export interface Evidence { id: number; investigation_id: number; evidence_class: string; source_name: string; transform_name: string; raw_data: string; sha256: string; created_at: string }
 export interface TransformResult { investigation_id: number; transform: string; target: string; entities: Entity[]; relationships: Relationship[]; evidence: Evidence[] }
+export interface InvestigationDetail { investigation: Investigation; entities: Entity[]; relationships: Relationship[]; evidence: Evidence[] }
 
 class ApiError extends Error {
   constructor(message: string, readonly status?: number) { super(message); this.name = 'ApiError' }
@@ -26,6 +27,37 @@ async function post<T>(path: string, body: unknown): Promise<T> {
     throw new ApiError(detail || `Backend request failed (${response.status})`, response.status)
   }
   return response.json() as Promise<T>
+}
+
+async function get<T>(path: string): Promise<T> {
+  let response: Response
+  try { response = await fetch(`${API_BASE_URL}${path}`) }
+  catch { throw new ApiError('Backend unavailable') }
+  if (!response.ok) {
+    let detail = ''
+    try {
+      const payload = await response.json() as { detail?: string }
+      detail = payload.detail ?? ''
+    } catch { /* Use the status fallback for non-JSON server errors. */ }
+    throw new ApiError(detail || `Backend request failed (${response.status})`, response.status)
+  }
+  return response.json() as Promise<T>
+}
+
+export async function listInvestigations(): Promise<Investigation[]> {
+  try { return await get('/investigations') }
+  catch (error) {
+    if (error instanceof ApiError && error.message !== 'Backend unavailable') throw new Error(`Investigation history failed: ${error.message}`)
+    throw error
+  }
+}
+
+export async function getInvestigation(id: number): Promise<InvestigationDetail> {
+  try { return await get(`/investigations/${id}`) }
+  catch (error) {
+    if (error instanceof ApiError && error.message !== 'Backend unavailable') throw new Error(`Investigation reopen failed: ${error.message}`)
+    throw error
+  }
 }
 
 export async function createInvestigation(target: string): Promise<Investigation> {
