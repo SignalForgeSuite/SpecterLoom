@@ -55,6 +55,10 @@ const NODE_COLORS: Record<Entity['entity_type'], string> = {
   ASN: '#fb923c',
   ORGANIZATION: '#facc15',
   REGISTRAR: '#c084fc',
+  BUSINESS: '#f59e0b',
+  ADDRESS: '#d6a34a',
+  LOCATION: '#22c55e',
+  PLACE: '#10b981',
 }
 
 function Graph3DCanvas({ result, onSelectEntity }: Pick<Props, 'result' | 'onSelectEntity'>) {
@@ -89,7 +93,7 @@ function Graph3DCanvas({ result, onSelectEntity }: Pick<Props, 'result' | 'onSel
           backgroundColor="rgba(0,0,0,0)"
           nodeLabel={(node: GraphNode) => `${node.type}: ${node.name}`}
           nodeColor={(node: GraphNode) => selectedId === node.id ? '#ffffff' : NODE_COLORS[node.type]}
-          nodeVal={(node: GraphNode) => node.type === 'DOMAIN' ? 7 : node.type === 'DNS_RECORD' ? 2.5 : node.type === 'CERTIFICATE' ? 3 : 4}
+          nodeVal={(node: GraphNode) => node.type === 'DOMAIN' ? 7 : node.type === 'BUSINESS' ? 6 : node.type === 'LOCATION' || node.type === 'PLACE' ? 5 : node.type === 'DNS_RECORD' ? 2.5 : node.type === 'CERTIFICATE' ? 3 : 4}
           nodeOpacity={0.92}
           linkLabel={(link: GraphLink) => link.label}
           linkColor={() => 'rgba(103, 232, 249, 0.32)'}

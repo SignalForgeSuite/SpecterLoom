@@ -5,9 +5,10 @@ from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
 
 from . import models
-from .api import ct, dns, health, investigations, rdap
+from .api import ct, dns, geocode, health, investigations, rdap
 from .config import settings
 from .database import Base, engine
 
@@ -15,6 +16,11 @@ from .database import Base, engine
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     Base.metadata.create_all(bind=engine)
+    # create_all intentionally preserves local vaults; add the map-ready metadata
+    # column for databases created by earlier SpecterLoom versions.
+    if "attributes" not in {column["name"] for column in inspect(engine).get_columns("entities")}:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE entities ADD COLUMN attributes TEXT"))
     yield
 
 
@@ -34,6 +40,7 @@ def create_app(*, initialize_database: bool = True) -> FastAPI:
     application.include_router(dns.router)
     application.include_router(rdap.router)
     application.include_router(ct.router)
+    application.include_router(geocode.router)
     return application
 
 
