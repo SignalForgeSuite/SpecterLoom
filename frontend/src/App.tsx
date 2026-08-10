@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useState } from 'react'
 import { createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, type Entity, type Investigation, type TransformResult, type TransformStatus } from './api'
 import { GraphWorkspace } from './components/GraphWorkspace'
+import { GraphWorkspace3D } from './components/GraphWorkspace3D'
 import { HeaderControls } from './components/HeaderControls'
 import { InvestigationHistory } from './components/InvestigationHistory'
 import { NavigationRail } from './components/NavigationRail'
@@ -42,6 +43,7 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
 }
 
 function Dashboard() {
+  const [graphView, setGraphView] = useState<'2D' | '3D'>('2D')
   const [transformStatus, setTransformStatus] = useState<TransformStatus>('READY')
   const [result, setResult] = useState<TransformResult | null>(null)
   const [selectedEntity, setSelectedEntity] = useState<Entity | null>(null)
@@ -119,7 +121,11 @@ function Dashboard() {
       <HeaderControls status={transformStatus} error={error} investigationId={investigationId} onEngage={runTransform} />
       <div className="workspace-grid grid gap-2 lg:grid-cols-[116px_minmax(0,1fr)_280px] xl:grid-cols-[190px_minmax(0,1fr)_400px]">
         <NavigationRail onOpenHistory={() => { void openHistory() }} />
-        <GraphWorkspace result={result} status={transformStatus} onSelectEntity={setSelectedEntity} />
+        {graphView === '2D' ? (
+          <GraphWorkspace result={result} status={transformStatus} onSelectEntity={setSelectedEntity} view={graphView} onChangeView={setGraphView} />
+        ) : (
+          <GraphWorkspace3D result={result} status={transformStatus} onSelectEntity={setSelectedEntity} view={graphView} onChangeView={setGraphView} />
+        )}
         <NodeInspector selectedEntity={selectedEntity} result={result} />
       </div>
       {historyOpen && <InvestigationHistory investigations={investigations} loading={historyLoading} openingId={openingId} error={historyError} onClose={() => setHistoryOpen(false)} onSelect={(investigation) => { void reopenInvestigation(investigation) }} />}

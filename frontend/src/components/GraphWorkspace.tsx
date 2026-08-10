@@ -2,9 +2,9 @@ import cytoscape, { type Core } from 'cytoscape'
 import { useEffect, useRef, useState } from 'react'
 import type { Entity, TransformResult, TransformStatus } from '../api'
 
-interface Props { result: TransformResult | null; status: TransformStatus; onSelectEntity: (entity: Entity) => void }
+interface Props { result: TransformResult | null; status: TransformStatus; onSelectEntity: (entity: Entity) => void; view: '2D' | '3D'; onChangeView: (view: '2D' | '3D') => void }
 
-export function GraphWorkspace({ result, status, onSelectEntity }: Props) {
+export function GraphWorkspace({ result, status, onSelectEntity, view, onChangeView }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cytoscapeRef = useRef<Core | null>(null)
   const selectionHandlerRef = useRef(onSelectEntity)
@@ -54,7 +54,7 @@ export function GraphWorkspace({ result, status, onSelectEntity }: Props) {
 
   return (
     <section className="graph-workspace relative z-10 overflow-hidden rounded-2xl border border-cyan-100/[0.14] bg-[#0a1220]/48 backdrop-blur-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.10),0_18px_45px_rgba(0,0,0,0.5),0_0_24px_rgba(56,189,248,0.04)]" aria-labelledby="graph-title">
-      <header className="panel-heading"><div><span className="eyebrow">ENTITY MAPPING CANVAS</span><h1 className="text-[15px] font-semibold tracking-wide text-slate-100" id="graph-title">Persisted Relationship Graph</h1></div><span className="graph-status"><i /> PERSISTENCE CHANNEL {status}</span></header>
+      <header className="panel-heading"><div><span className="eyebrow">ENTITY MAPPING CANVAS</span><h1 className="text-[15px] font-semibold tracking-wide text-slate-100" id="graph-title">Persisted Relationship Graph</h1></div><div className="graph-heading-controls"><div className="graph-view-toggle" role="group" aria-label="Graph renderer"><button type="button" aria-pressed={view === '2D'} onClick={() => onChangeView('2D')}>2D</button><button type="button" aria-pressed={view === '3D'} onClick={() => onChangeView('3D')}>3D</button></div><span className="graph-status"><i /> PERSISTENCE CHANNEL {status}</span></div></header>
       <div className="graph-stage shadow-[inset_0_0_60px_rgba(0,0,0,0.45)]">
         <div ref={containerRef} className="cytoscape-container" aria-label="Persisted DNS relationship graph" />
         {isEmpty && <div className="graph-empty-state" aria-live="polite"><span className="target-reticle" aria-hidden="true" /><p>Awaiting target domain initialization loop...</p><small>ZERO PERSISTED ENTITIES // ZERO RELATIONSHIPS</small></div>}

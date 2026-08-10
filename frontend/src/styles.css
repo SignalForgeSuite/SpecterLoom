@@ -157,6 +157,11 @@ button, input { font: inherit; }
 .panel-heading h1, .panel-heading h2 { margin: 4px 0 0; }
 .graph-status { color: #526169; font: 400 10px 'IBM Plex Mono', monospace; letter-spacing: .07em; }
 .graph-status i { display: inline-block; width: 5px; height: 5px; margin-right: 5px; border-radius: 50%; background: rgba(56,189,248,.38); }
+.graph-heading-controls { display: flex; align-items: center; gap: 14px; }
+.graph-view-toggle { display: flex; padding: 2px; border: 1px solid rgba(103,232,249,.16); border-radius: 7px; background: rgba(2,6,12,.58); }
+.graph-view-toggle button { min-width: 34px; padding: 4px 8px; border: 0; border-radius: 5px; color: #64747d; background: transparent; font: 600 9px 'IBM Plex Mono', monospace; letter-spacing: .08em; cursor: pointer; }
+.graph-view-toggle button:hover { color: #bae6fd; }
+.graph-view-toggle button[aria-pressed="true"] { color: #e0f2fe; background: rgba(14,116,144,.32); box-shadow: inset 0 0 0 1px rgba(103,232,249,.16); }
 .graph-stage {
   position: relative;
   flex: 1;
@@ -199,6 +204,9 @@ button, input { font: inherit; }
 .graph-empty-state { position: absolute; z-index: 3; inset: 0; display: grid; place-content: center; justify-items: center; pointer-events: none; }
 .graph-empty-state p { margin: 15px 0 7px; color: #82949d; font: 400 13px 'IBM Plex Mono', monospace; }
 .graph-empty-state small { color: #35434a; font: 400 10px 'IBM Plex Mono', monospace; letter-spacing: .12em; }
+.force-graph-container { position: absolute; inset: 0; overflow: hidden; }
+.force-graph-container canvas { display: block; }
+.graph-3d-error { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; color: #fda4af; text-align: center; font: 500 12px 'IBM Plex Mono', monospace; }
 .target-reticle { width: 45px; height: 45px; border: 1px solid rgba(56,189,248,.18); border-radius: 50%; position: relative; animation: reticle-pulse 3.6s ease-in-out infinite; }
 .target-reticle::before, .target-reticle::after { content: ''; position: absolute; background: rgba(56,189,248,.16); }
 .target-reticle::before { width: 65px; height: 1px; left: -11px; top: 21px; }
