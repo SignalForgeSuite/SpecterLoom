@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, type Entity, type Investigation, type TransformResult, type TransformStatus } from './api'
 import { GraphWorkspace } from './components/GraphWorkspace'
 import { GraphWorkspace3D } from './components/GraphWorkspace3D'
@@ -7,6 +7,8 @@ import { HeaderControls } from './components/HeaderControls'
 import { InvestigationHistory } from './components/InvestigationHistory'
 import { NavigationRail } from './components/NavigationRail'
 import { NodeInspector } from './components/NodeInspector'
+import { executeEntityTransform } from './transforms/workflow'
+import type { TransformId } from './transforms/registry'
 
 interface AppErrorBoundaryProps {
   children: ReactNode
@@ -54,6 +56,16 @@ function Dashboard() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [openingId, setOpeningId] = useState<number | null>(null)
+  const pivotRunning = useRef(false)
+
+  const detailAsResult = (detail: Awaited<ReturnType<typeof getInvestigation>>): TransformResult => ({
+    investigation_id: detail.investigation.id,
+    transform: 'PERSISTED',
+    target: detail.investigation.target,
+    entities: detail.entities,
+    relationships: detail.relationships,
+    evidence: detail.evidence,
+  })
 
   const runTransform = async (domain: string) => {
     setTransformStatus('RUNNING'); setError(null); setSelectedEntity(null)
@@ -79,10 +91,29 @@ function Dashboard() {
     setOpeningId(investigation.id); setHistoryError(null)
     try {
       const detail = await getInvestigation(investigation.id)
-      setResult({ investigation_id: detail.investigation.id, transform: 'PERSISTED', target: detail.investigation.target, entities: detail.entities, relationships: detail.relationships, evidence: detail.evidence })
+      setResult(detailAsResult(detail))
       setInvestigationId(detail.investigation.id); setSelectedEntity(null); setTransformStatus('SUCCESS'); setError(null); setHistoryOpen(false)
     } catch (failure) { setHistoryError(failure instanceof Error ? failure.message : 'Investigation could not be reopened') }
     finally { setOpeningId(null) }
+  }
+
+  const runEntityTransform = async (transformId: TransformId) => {
+    if (pivotRunning.current) return
+    pivotRunning.current = true
+    setTransformStatus('RUNNING'); setError(null)
+    try {
+      const originatingEntityId = selectedEntity?.id
+      const detail = await executeEntityTransform(investigationId, selectedEntity, transformId)
+      const completeResult = detailAsResult(detail)
+      setResult(completeResult)
+      setSelectedEntity(completeResult.entities.find((entity) => entity.id === originatingEntityId) ?? null)
+      setTransformStatus('SUCCESS')
+    } catch (failure) {
+      setTransformStatus('ERROR')
+      setError(failure instanceof Error ? failure.message : 'Transform failed')
+    } finally {
+      pivotRunning.current = false
+    }
   }
 
   return (
@@ -126,7 +157,7 @@ function Dashboard() {
         ) : (
           <GraphWorkspace3D result={result} status={transformStatus} onSelectEntity={setSelectedEntity} view={graphView} onChangeView={setGraphView} />
         )}
-        <NodeInspector selectedEntity={selectedEntity} result={result} />
+        <NodeInspector selectedEntity={selectedEntity} result={result} transformStatus={transformStatus} transformError={error} onRunTransform={(transformId) => { void runEntityTransform(transformId) }} />
       </div>
       {historyOpen && <InvestigationHistory investigations={investigations} loading={historyLoading} openingId={openingId} error={historyError} onClose={() => setHistoryOpen(false)} onSelect={(investigation) => { void reopenInvestigation(investigation) }} />}
     </main>
