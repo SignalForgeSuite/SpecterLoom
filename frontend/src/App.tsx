@@ -1,4 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { useState } from 'react'
+import { createInvestigation, executeDnsTransform, type Entity, type TransformResult, type TransformStatus } from './api'
 import { GraphWorkspace } from './components/GraphWorkspace'
 import { HeaderControls } from './components/HeaderControls'
 import { NavigationRail } from './components/NavigationRail'
@@ -39,6 +41,25 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
 }
 
 function Dashboard() {
+  const [transformStatus, setTransformStatus] = useState<TransformStatus>('READY')
+  const [result, setResult] = useState<TransformResult | null>(null)
+  const [selectedEntity, setSelectedEntity] = useState<Entity | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [investigationId, setInvestigationId] = useState<number | null>(null)
+
+  const runTransform = async (domain: string) => {
+    setTransformStatus('RUNNING'); setError(null); setSelectedEntity(null)
+    try {
+      const investigation = await createInvestigation(domain)
+      setInvestigationId(investigation.id)
+      const transformResult = await executeDnsTransform(investigation.id, domain)
+      setResult(transformResult); setTransformStatus('SUCCESS')
+    } catch (failure) {
+      setResult(null); setTransformStatus('ERROR')
+      setError(failure instanceof Error ? failure.message : 'DNS lookup failed')
+    }
+  }
+
   return (
     <main className="app-shell min-h-screen w-full relative overflow-hidden bg-gradient-to-br from-[#040609] via-[#080d14] to-[#020406] text-slate-200">
       <div className="radar-backdrop" aria-hidden="true">
@@ -72,11 +93,11 @@ function Dashboard() {
       <div className="ambient-glow ambient-glow-radar" aria-hidden="true" />
       <div className="ambient-glow ambient-glow-counterbalance" aria-hidden="true" />
       <div className="shell-vignette" aria-hidden="true" />
-      <HeaderControls />
+      <HeaderControls status={transformStatus} error={error} investigationId={investigationId} onEngage={runTransform} />
       <div className="workspace-grid grid gap-2 lg:grid-cols-[116px_minmax(0,1fr)_280px] xl:grid-cols-[190px_minmax(0,1fr)_330px]">
         <NavigationRail />
-        <GraphWorkspace />
-        <NodeInspector />
+        <GraphWorkspace result={result} status={transformStatus} onSelectEntity={setSelectedEntity} />
+        <NodeInspector selectedEntity={selectedEntity} result={result} />
       </div>
     </main>
   )
