@@ -5,7 +5,7 @@ import httpx, pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from app.api.geocode import get_geocode_adapter
-from app.models import Entity, EntityType, Investigation, RelationshipEvidence
+from app.models import Entity, EntityEvidence, EntityType, Investigation, Relationship, RelationshipEvidence
 from app.services.geocode_adapter import GeocodeAdapter, GeocodeResponseError, GeocodeValidationError, normalize_coordinates, parse_us_address
 from test_api import make_client
 RESULT={"place_id":100,"osm_type":"node","osm_id":4242,"lat":"32.7554881","lon":"-97.3307656","class":"amenity","type":"cafe","importance":0.8,"name":"KCL Coffee","display_name":"KCL Coffee, 100 Main Street, Fort Worth, Texas, 76102, United States","namedetails":{"name":"KCL Coffee"},"boundingbox":["32.75","32.76","-97.34","-97.32"],"address":{"house_number":"100","road":"Main Street","city":"Fort Worth","state":"Texas","postcode":"76102","country":"United States"}}
@@ -51,7 +51,7 @@ def test_ambiguous_candidates_create_no_false_certainty(tmp_path):
  with make_client(path): pass
  iid,eid=seed(path,EntityType.BUSINESS,"KCL Coffee"); second={**RESULT,"osm_id":4243,"display_name":"KCL Coffee, Another City"}
  with client_for(path,[RESULT,second]) as client: response=client.post(f"/investigations/{iid}/transforms/geocode",json={"entity_id":eid}); detail=client.get(f"/investigations/{iid}").json()
- assert response.status_code==200 and response.json()["status"]=="GEOCODE_AMBIGUOUS" and len(response.json()["candidates"])==2 and detail["relationships"]==[] and detail["evidence"]==[]
+ assert response.status_code==409 and "GEOCODE_AMBIGUOUS" in response.json()["detail"] and detail["relationships"]==[] and detail["evidence"]==[]
 def test_geocode_failure_preserves_existing_graph(tmp_path):
  path=tmp_path/"failure.db"
  with make_client(path): pass
@@ -92,7 +92,40 @@ def test_unrelated_address_candidate_is_rejected(tmp_path):
  iid,eid=seed(path,EntityType.ADDRESS,REGRESSION_ADDRESS)
  unrelated={**REGRESSION_RESULT,"address":{**REGRESSION_RESULT["address"],"house_number":"100","postcode":"99999"}}
  with client_for(path,[unrelated]) as client: response=client.post(f"/investigations/{iid}/transforms/geocode",json={"entity_id":eid})
- assert response.status_code==200 and response.json()["status"]=="GEOCODE_AMBIGUOUS"
+ assert response.status_code==409 and "GEOCODE_AMBIGUOUS" in response.json()["detail"]
+
+def test_regression_address_location_and_evidence_survive_reopen_without_duplicates(tmp_path):
+ path=tmp_path/"grapevine.db"
+ with make_client(path): pass
+ iid,eid=seed(path,EntityType.ADDRESS,REGRESSION_ADDRESS)
+ with client_for(path,[REGRESSION_RESULT]) as client:
+  first=client.post(f"/investigations/{iid}/transforms/geocode",json={"entity_id":eid})
+  second=client.post(f"/investigations/{iid}/transforms/geocode",json={"entity_id":eid})
+ assert first.status_code==second.status_code==200
+ assert first.json()["status"]==second.json()["status"]=="RESOLVED"
+
+ # A new application and engine model a backend restart/reopen rather than relying
+ # on objects remaining in the transform request's SQLAlchemy identity map.
+ with make_client(path) as reopened:
+  response=reopened.get(f"/investigations/{iid}")
+ assert response.status_code==200
+ detail=response.json()
+ addresses=[item for item in detail["entities"] if item["entity_type"]=="ADDRESS"]
+ locations=[item for item in detail["entities"] if item["entity_type"]=="LOCATION"]
+ assert len(locations)==1
+ source_address=next(item for item in addresses if item["id"]==eid)
+ assert locations[0]["value"]==locations[0]["normalized_value"]=="32.835100,-97.222800"
+ facts=json.loads(locations[0]["attributes"])
+ assert facts["latitude"]==32.8351 and facts["longitude"]==-97.2228
+ links=[item for item in detail["relationships"] if item["relationship_type"]=="GEOCODES_TO"]
+ assert len(links)==1
+ assert links[0]["source_entity_id"]==source_address["id"] and links[0]["target_entity_id"]==locations[0]["id"]
+ assert len(detail["evidence"])==1
+ with Session(create_engine(f"sqlite:///{path}")) as session:
+  assert session.scalar(select(Entity).where(Entity.id==locations[0]["id"])) is not None
+  assert session.scalar(select(Relationship).where(Relationship.id==links[0]["id"])) is not None
+  assert session.scalar(select(EntityEvidence).where(EntityEvidence.entity_id==locations[0]["id"],EntityEvidence.evidence_id==detail["evidence"][0]["id"])) is not None
+  assert session.scalar(select(RelationshipEvidence).where(RelationshipEvidence.relationship_id==links[0]["id"],RelationshipEvidence.evidence_id==detail["evidence"][0]["id"])) is not None
 
 def test_no_match_and_source_failure_are_distinct(tmp_path):
  path=tmp_path/"errors.db"

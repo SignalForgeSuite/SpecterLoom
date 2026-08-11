@@ -38,6 +38,7 @@ class GeocodeRateLimitError(GeocodeAdapterError): pass
 class GeocodeUnavailableError(GeocodeAdapterError): pass
 class GeocodeResponseError(GeocodeAdapterError): pass
 class GeocodeNotFoundError(GeocodeAdapterError): pass
+class GeocodeAmbiguousError(GeocodeAdapterError): pass
 
 
 @dataclass(frozen=True)
@@ -152,7 +153,10 @@ class GeocodeAdapter:
         candidates = [self._candidate(item) for item in ranked[:5]]
         selected = self._select(known_value, ranked, address_query, target.entity_type)
         if selected is None:
-            return {"status": "GEOCODE_AMBIGUOUS", "message": "GEOCODE_AMBIGUOUS: Public results were conflicting or insufficiently related; operator review is required", "candidates": candidates, "entities": [target], "relationships": [], "evidence": []}
+            raise GeocodeAmbiguousError(
+                "GEOCODE_AMBIGUOUS: Public results were conflicting or insufficiently related; "
+                "no location was persisted"
+            )
 
         location_value, latitude, longitude = normalize_coordinates(selected.get("lat"), selected.get("lon"))
         address = selected.get("address") if isinstance(selected.get("address"), dict) else {}
@@ -174,6 +178,8 @@ class GeocodeAdapter:
             "osm_type": selected.get("osm_type"), "osm_id": selected.get("osm_id"), "category": selected.get("class") or selected.get("category"),
             "type": selected.get("type"), "bounding_box": selected.get("boundingbox"),
         })
+        if evidence not in location.evidence:
+            location.evidence.append(evidence)
         discovered = [target, location]
         relationships: list[models.Relationship] = []
         address_value = self._address_value(address)
