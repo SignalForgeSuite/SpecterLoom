@@ -45,6 +45,7 @@ class Graph3DErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 }
 
 const NODE_COLORS: Record<Entity['entity_type'], string> = {
+  IMAGE: '#f43f5e',
   PERSON: '#facc15',
   EMAIL: '#2dd4bf',
   PHONE: '#e879f9',
@@ -65,6 +66,12 @@ const NODE_COLORS: Record<Entity['entity_type'], string> = {
   PLACE: '#10b981',
 }
 
+function entityLabel(entity: Entity): string {
+  if (entity.entity_type !== 'IMAGE' || !entity.attributes) return entity.value
+  try { return (JSON.parse(entity.attributes) as { original_filename?: string }).original_filename ?? entity.value }
+  catch { return entity.value }
+}
+
 function Graph3DCanvas({ result, onSelectEntity }: Pick<Props, 'result' | 'onSelectEntity'>) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 1, height: 1 })
@@ -83,7 +90,7 @@ function Graph3DCanvas({ result, onSelectEntity }: Pick<Props, 'result' | 'onSel
   useEffect(() => { setSelectedId(null) }, [result])
 
   const graphData = useMemo(() => ({
-    nodes: result?.entities.map((entity): GraphNode => ({ id: String(entity.id), name: entity.value, type: entity.entity_type, entity })) ?? [],
+    nodes: result?.entities.map((entity): GraphNode => ({ id: String(entity.id), name: entityLabel(entity), type: entity.entity_type, entity })) ?? [],
     links: result?.relationships.map((relationship): GraphLink => ({ source: String(relationship.source_entity_id), target: String(relationship.target_entity_id), label: relationship.relationship_type, relationship })) ?? [],
   }), [result])
 
@@ -97,7 +104,7 @@ function Graph3DCanvas({ result, onSelectEntity }: Pick<Props, 'result' | 'onSel
           backgroundColor="rgba(0,0,0,0)"
           nodeLabel={(node: GraphNode) => `${node.type}: ${node.name}`}
           nodeColor={(node: GraphNode) => selectedId === node.id ? '#ffffff' : NODE_COLORS[node.type]}
-          nodeVal={(node: GraphNode) => node.type === 'DOMAIN' ? 7 : node.type === 'BUSINESS' ? 6 : node.type === 'LOCATION' || node.type === 'PLACE' ? 5 : node.type === 'DNS_RECORD' ? 2.5 : node.type === 'CERTIFICATE' ? 3 : 4}
+          nodeVal={(node: GraphNode) => node.type === 'IMAGE' ? 7 : node.type === 'DOMAIN' ? 7 : node.type === 'BUSINESS' ? 6 : node.type === 'LOCATION' || node.type === 'PLACE' ? 5 : node.type === 'DNS_RECORD' ? 2.5 : node.type === 'CERTIFICATE' ? 3 : 4}
           nodeOpacity={0.92}
           linkLabel={(link: GraphLink) => link.label}
           linkColor={() => 'rgba(103, 232, 249, 0.32)'}

@@ -63,6 +63,15 @@ class InvestigationDetail(BaseModel):
     evidence: list[EvidenceRead]
 
 
+class ImageIngestResponse(BaseModel):
+    investigation_id: int
+    entity: EntityRead
+    evidence: EvidenceRead
+    relationships: list[RelationshipRead]
+    facts: dict[str, object]
+    reused: bool
+
+
 class DNSTransformRequest(BaseModel):
     domain: str = Field(min_length=1, max_length=253)
     entity_id: int | None = Field(default=None, ge=1)

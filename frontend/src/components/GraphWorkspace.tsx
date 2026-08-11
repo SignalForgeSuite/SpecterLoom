@@ -4,6 +4,12 @@ import type { Entity, TransformResult, TransformStatus } from '../api'
 
 interface Props { result: TransformResult | null; status: TransformStatus; onSelectEntity: (entity: Entity) => void; view: '2D' | '3D'; onChangeView: (view: '2D' | '3D') => void }
 
+function entityLabel(entity: Entity): string {
+  if (entity.entity_type !== 'IMAGE' || !entity.attributes) return entity.value
+  try { return (JSON.parse(entity.attributes) as { original_filename?: string }).original_filename ?? entity.value }
+  catch { return entity.value }
+}
+
 export function GraphWorkspace({ result, status, onSelectEntity, view, onChangeView }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cytoscapeRef = useRef<Core | null>(null)
@@ -31,6 +37,7 @@ export function GraphWorkspace({ result, status, onSelectEntity, view, onChangeV
         { selector: 'node[type = "EMAIL"]', style: { 'background-color': '#2dd4bf', shape: 'round-rectangle' } },
         { selector: 'node[type = "PHONE"]', style: { 'background-color': '#e879f9', shape: 'rectangle' } },
         { selector: 'node[type = "USERNAME"]', style: { 'background-color': '#8b5cf6', shape: 'hexagon' } },
+        { selector: 'node[type = "IMAGE"]', style: { 'background-color': '#f43f5e', shape: 'round-rectangle', width: 40, height: 34 } },
         { selector: 'node:selected', style: { 'border-color': '#ffffff', 'border-width': 3 } },
         { selector: 'edge', style: { width: 1, 'line-color': '#264653', 'target-arrow-color': '#38bdf8', 'target-arrow-shape': 'triangle', 'curve-style': 'bezier', label: 'data(label)', color: '#78909c', 'font-size': 7 } },
       ],
@@ -55,7 +62,7 @@ export function GraphWorkspace({ result, status, onSelectEntity, view, onChangeV
     graph.elements().remove()
     if (!result) return
     graph.add([
-      ...result.entities.map((entity) => ({ group: 'nodes' as const, data: { id: String(entity.id), label: entity.value, type: entity.entity_type, entity } })),
+      ...result.entities.map((entity) => ({ group: 'nodes' as const, data: { id: String(entity.id), label: entityLabel(entity), type: entity.entity_type, entity } })),
       ...result.relationships.map((relationship) => ({ group: 'edges' as const, data: { id: String(relationship.id), source: String(relationship.source_entity_id), target: String(relationship.target_entity_id), label: relationship.relationship_type } })),
     ])
     graph.layout({ name: 'cose', animate: false, fit: true, padding: 40 }).run()

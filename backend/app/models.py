@@ -19,6 +19,7 @@ class InvestigationStatus(str, Enum):
 
 
 class EntityType(str, Enum):
+    IMAGE = "IMAGE"
     PERSON = "PERSON"
     EMAIL = "EMAIL"
     PHONE = "PHONE"
