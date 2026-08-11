@@ -10,7 +10,7 @@ from ..database import get_db
 from ..models import Entity, Investigation
 from ..schemas import GeocodeTransformRequest, GeocodeTransformResponse
 from ..services.geocode_adapter import (
-    GeocodeAdapter, GeocodeAdapterError, GeocodeNotFoundError, GeocodeRateLimitError,
+    GeocodeAdapter, GeocodeAdapterError, GeocodeAmbiguousError, GeocodeNotFoundError, GeocodeRateLimitError,
     GeocodeTimeoutError, GeocodeValidationError,
 )
 
@@ -40,6 +40,8 @@ def run_geocode_transform(
         session.rollback(); raise HTTPException(status_code=422, detail=str(exc)) from exc
     except GeocodeNotFoundError as exc:
         session.rollback(); raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except GeocodeAmbiguousError as exc:
+        session.rollback(); raise HTTPException(status_code=409, detail=str(exc)) from exc
     except GeocodeRateLimitError as exc:
         session.rollback(); raise HTTPException(status_code=429, detail=str(exc)) from exc
     except GeocodeTimeoutError as exc:
