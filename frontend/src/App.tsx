@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useRef, useState } from 'react'
-import { createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, uploadInvestigationImage, type Entity, type Investigation, type TransformResult, type TransformStatus } from './api'
+import { addInvestigationEntity, createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, uploadInvestigationImage, type Entity, type Investigation, type ManualEntityInput, type TransformResult, type TransformStatus } from './api'
+import { AddEntityDialog } from './components/AddEntityDialog'
 import { GraphWorkspace } from './components/GraphWorkspace'
 import { GraphWorkspace3D } from './components/GraphWorkspace3D'
 import { HeaderControls } from './components/HeaderControls'
@@ -56,6 +57,9 @@ function Dashboard() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [openingId, setOpeningId] = useState<number | null>(null)
+  const [addEntityOpen, setAddEntityOpen] = useState(false)
+  const [addEntitySubmitting, setAddEntitySubmitting] = useState(false)
+  const [addEntityError, setAddEntityError] = useState<string | null>(null)
   const pivotRunning = useRef(false)
 
   const detailAsResult = (detail: Awaited<ReturnType<typeof getInvestigation>>): TransformResult => ({
@@ -131,6 +135,23 @@ function Dashboard() {
     } finally { pivotRunning.current = false }
   }
 
+  const addEntity = async (input: ManualEntityInput) => {
+    if (!investigationId) { setAddEntityError('No active investigation'); return }
+    setAddEntitySubmitting(true); setAddEntityError(null)
+    try {
+      const activeId = investigationId
+      const created = await addInvestigationEntity(activeId, input)
+      const detail = await getInvestigation(activeId)
+      if (detail.investigation.id !== activeId) throw new Error('Persistence returned a different investigation')
+      const completeResult = detailAsResult(detail)
+      setResult(completeResult)
+      setSelectedEntity(completeResult.entities.find((entity) => entity.id === created.entity.id) ?? null)
+      setTransformStatus('SUCCESS'); setError(null); setAddEntityOpen(false)
+    } catch (failure) {
+      setAddEntityError(failure instanceof Error ? failure.message : 'Persistence failure')
+    } finally { setAddEntitySubmitting(false) }
+  }
+
   return (
     <main className="app-shell min-h-screen w-full relative overflow-hidden bg-gradient-to-br from-[#040609] via-[#080d14] to-[#020406] text-slate-200">
       <div className="radar-backdrop" aria-hidden="true">
@@ -164,7 +185,7 @@ function Dashboard() {
       <div className="ambient-glow ambient-glow-radar" aria-hidden="true" />
       <div className="ambient-glow ambient-glow-counterbalance" aria-hidden="true" />
       <div className="shell-vignette" aria-hidden="true" />
-      <HeaderControls status={transformStatus} error={error} investigationId={investigationId} onEngage={runTransform} onUploadImage={uploadImage} />
+      <HeaderControls status={transformStatus} error={error} investigationId={investigationId} onEngage={runTransform} onUploadImage={uploadImage} onAddEntity={() => { setAddEntityError(null); setAddEntityOpen(true) }} />
       <div className="workspace-grid grid gap-2 lg:grid-cols-[116px_minmax(0,1fr)_280px] xl:grid-cols-[190px_minmax(0,1fr)_400px]">
         <NavigationRail onOpenHistory={() => { void openHistory() }} />
         {graphView === '2D' ? (
@@ -175,6 +196,7 @@ function Dashboard() {
         <NodeInspector selectedEntity={selectedEntity} result={result} transformStatus={transformStatus} transformError={error} onRunTransform={(transformId) => { void runEntityTransform(transformId) }} />
       </div>
       {historyOpen && <InvestigationHistory investigations={investigations} loading={historyLoading} openingId={openingId} error={historyError} onClose={() => setHistoryOpen(false)} onSelect={(investigation) => { void reopenInvestigation(investigation) }} />}
+      <AddEntityDialog open={addEntityOpen} investigationId={investigationId} submitting={addEntitySubmitting} error={addEntityError} onClose={() => { setAddEntityOpen(false); setAddEntityError(null) }} onSubmit={addEntity} />
     </main>
   )
 }

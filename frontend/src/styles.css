@@ -124,6 +124,21 @@ button, input { font: inherit; }
   letter-spacing: 0.08em;
 }
 
+.entity-dialog-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: rgba(2, 6, 12, .78); backdrop-filter: blur(8px); }
+.entity-dialog { width: min(480px, 100%); border: 1px solid rgba(103, 232, 249, .22); border-radius: 16px; padding: 22px; background: linear-gradient(145deg, rgba(10, 18, 29, .98), rgba(3, 8, 14, .99)); box-shadow: 0 24px 80px rgba(0, 0, 0, .65); }
+.entity-dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
+.entity-dialog-heading h2 { margin: 3px 0 0; font: 800 18px/1.2 ui-monospace, monospace; letter-spacing: .14em; color: #e2e8f0; }
+.entity-dialog-close { border: 0; background: transparent; color: #94a3b8; font-size: 27px; line-height: 1; }
+.entity-dialog form { display: grid; gap: 8px; }
+.entity-dialog label { margin-top: 6px; font: 700 10px/1.2 ui-monospace, monospace; letter-spacing: .14em; color: #a5f3fc; }
+.entity-dialog input, .entity-dialog select, .entity-dialog textarea { width: 100%; border: 1px solid rgba(255, 255, 255, .12); border-radius: 9px; background: rgba(0, 0, 0, .3); padding: 10px 12px; color: #e2e8f0; font: 13px ui-monospace, monospace; outline: none; }
+.entity-dialog input:focus, .entity-dialog select:focus, .entity-dialog textarea:focus { border-color: rgba(34, 211, 238, .45); box-shadow: 0 0 0 2px rgba(34, 211, 238, .08); }
+.entity-dialog-error { margin: 8px 0 0; color: #fda4af; font: 12px/1.4 ui-monospace, monospace; }
+.entity-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+.entity-dialog-actions button { border: 1px solid rgba(255,255,255,.14); border-radius: 9px; padding: 10px 14px; background: rgba(15, 23, 42, .8); color: #cbd5e1; font: 800 10px ui-monospace, monospace; letter-spacing: .1em; }
+.entity-dialog-actions button[type="submit"] { border-color: rgba(244, 63, 94, .35); background: #be123c; color: white; }
+.entity-dialog button:disabled, .entity-dialog input:disabled, .entity-dialog select:disabled, .entity-dialog textarea:disabled { cursor: not-allowed; opacity: .55; }
+
 .target-control { min-width: 0; flex: 1 1 430px; display: grid; gap: 5px; }
 .target-control label { color: #e2e8f0; font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 400; letter-spacing: .025em; }
 .target-control input {

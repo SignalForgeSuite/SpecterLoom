@@ -159,6 +159,31 @@ class ContactEntityResponse(BaseModel):
     reused: bool
 
 
+class ManualEntityCreate(BaseModel):
+    """Operator observations limited to the location-aware entity allowlist."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+    entity_type: EntityType
+    value: str = Field(min_length=1, max_length=2048)
+    source_name: str = Field(default="Manual Investigation Entry", min_length=1, max_length=255)
+    source_reference: str | None = Field(default=None, max_length=4096)
+    notes: str | None = Field(default=None, max_length=10000)
+
+    @field_validator("entity_type")
+    @classmethod
+    def manual_type_only(cls, value: EntityType) -> EntityType:
+        if value not in {EntityType.BUSINESS, EntityType.ADDRESS, EntityType.PLACE}:
+            raise ValueError("Manual entity ingestion supports BUSINESS, ADDRESS, or PLACE")
+        return value
+
+
+class ManualEntityResponse(BaseModel):
+    investigation_id: int
+    entity: EntityRead
+    evidence: EvidenceRead
+    reused: bool
+
+
 class EmailDomainTransformRequest(BaseModel):
     entity_id: int = Field(ge=1)
 

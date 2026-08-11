@@ -1,9 +1,9 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import type { TransformStatus } from '../api'
 
-interface Props { status: TransformStatus; error: string | null; investigationId: number | null; onEngage: (domain: string) => Promise<void>; onUploadImage: (file: File) => Promise<void> }
+interface Props { status: TransformStatus; error: string | null; investigationId: number | null; onEngage: (domain: string) => Promise<void>; onUploadImage: (file: File) => Promise<void>; onAddEntity: () => void }
 
-export function HeaderControls({ status, error, investigationId, onEngage, onUploadImage }: Props) {
+export function HeaderControls({ status, error, investigationId, onEngage, onUploadImage, onAddEntity }: Props) {
   const [target, setTarget] = useState('')
   const imageInput = useRef<HTMLInputElement>(null)
   const domain = target.trim()
@@ -24,6 +24,9 @@ export function HeaderControls({ status, error, investigationId, onEngage, onUpl
       <div className="image-ingest-control">
         <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={selectImage} hidden />
         <button type="button" disabled={!investigationId || running} onClick={() => imageInput.current?.click()} title={investigationId ? 'Add JPEG, PNG, or WEBP (25 MB maximum)' : 'Open an investigation first'}>ADD IMAGE</button>
+      </div>
+      <div className="image-ingest-control">
+        <button type="button" disabled={!investigationId || running} onClick={onAddEntity} title={investigationId ? 'Add a supported entity to this case' : 'Open an investigation first'}>ADD ENTITY</button>
       </div>
 
       <form className="target-control" onSubmit={submit}>
