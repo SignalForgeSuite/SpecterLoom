@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
 from . import models
-from .api import contacts, ct, dns, geocode, health, images, investigations, rdap
+from .api import contacts, ct, dns, geocode, health, images, investigations, manual_entities, rdap
 from .config import settings
 from .database import Base, engine
 
@@ -39,6 +39,7 @@ def create_app(*, initialize_database: bool = True) -> FastAPI:
     application.include_router(investigations.router)
     application.include_router(images.router)
     application.include_router(contacts.router)
+    application.include_router(manual_entities.router)
     application.include_router(dns.router)
     application.include_router(rdap.router)
     application.include_router(ct.router)

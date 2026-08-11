@@ -10,6 +10,9 @@ export interface Evidence { id: number; investigation_id: number; evidence_class
 export interface TransformResult { investigation_id: number; transform: string; target: string; entities: Entity[]; relationships: Relationship[]; evidence: Evidence[] }
 export interface InvestigationDetail { investigation: Investigation; entities: Entity[]; relationships: Relationship[]; evidence: Evidence[] }
 export interface ImageIngestResult { investigation_id: number; entity: Entity; evidence: Evidence; relationships: Relationship[]; facts: Record<string, unknown>; reused: boolean }
+export type ManualEntityType = 'BUSINESS' | 'ADDRESS' | 'PLACE' | 'EMAIL' | 'PHONE' | 'USERNAME' | 'PERSON'
+export interface ManualEntityInput { entity_type: ManualEntityType; value: string; source_name?: string; source_reference?: string; notes?: string }
+export interface EntityIngestResult { investigation_id: number; entity: Entity; evidence: Evidence; reused: boolean }
 
 class ApiError extends Error {
   constructor(message: string, readonly status?: number) { super(message); this.name = 'ApiError' }
@@ -132,4 +135,30 @@ export async function uploadInvestigationImage(id: number, file: File): Promise<
     throw new ApiError(detail, response.status)
   }
   return response.json() as Promise<ImageIngestResult>
+}
+
+const CONTACT_TYPES: readonly ManualEntityType[] = ['PERSON', 'EMAIL', 'PHONE', 'USERNAME']
+
+export async function addInvestigationEntity(id: number, input: ManualEntityInput): Promise<EntityIngestResult> {
+  const value = input.value.trim()
+  if (!id) throw new Error('No active investigation')
+  if (!value) throw new Error('Value is required')
+  const supported: readonly ManualEntityType[] = ['BUSINESS', 'ADDRESS', 'PLACE', ...CONTACT_TYPES]
+  if (!supported.includes(input.entity_type)) throw new Error('Unsupported entity type')
+  const sourceName = input.source_name?.trim()
+  const sourceReference = input.source_reference?.trim()
+  const contact = CONTACT_TYPES.includes(input.entity_type)
+  if (contact && (!sourceName || !sourceReference)) throw new Error(`${input.entity_type} provenance requires source name and source reference`)
+  const path = contact ? `/investigations/${id}/entities/contact` : `/investigations/${id}/entities`
+  const body = contact
+    ? { entity_type: input.entity_type, value, source_name: sourceName, source_reference: sourceReference, raw_observation: input.notes?.trim() || null }
+    : { entity_type: input.entity_type, value, source_name: sourceName || 'Manual Investigation Entry', source_reference: sourceReference || null, notes: input.notes?.trim() || null }
+  try { return await post(path, body) }
+  catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 422) throw new Error(error.message)
+      if (error.message !== 'Backend unavailable') throw new Error(`Persistence failure: ${error.message}`)
+    }
+    throw error
+  }
 }
