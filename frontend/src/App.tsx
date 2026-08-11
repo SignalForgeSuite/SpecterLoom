@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useRef, useState } from 'react'
-import { createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, type Entity, type Investigation, type TransformResult, type TransformStatus } from './api'
+import { createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, uploadInvestigationImage, type Entity, type Investigation, type TransformResult, type TransformStatus } from './api'
 import { GraphWorkspace } from './components/GraphWorkspace'
 import { GraphWorkspace3D } from './components/GraphWorkspace3D'
 import { HeaderControls } from './components/HeaderControls'
@@ -116,6 +116,21 @@ function Dashboard() {
     }
   }
 
+  const uploadImage = async (file: File) => {
+    if (!investigationId || pivotRunning.current) return
+    pivotRunning.current = true; setTransformStatus('RUNNING'); setError(null)
+    try {
+      const uploaded = await uploadInvestigationImage(investigationId, file)
+      const detail = await getInvestigation(investigationId)
+      const completeResult = detailAsResult(detail)
+      setResult(completeResult)
+      setSelectedEntity(completeResult.entities.find((entity) => entity.id === uploaded.entity.id) ?? null)
+      setTransformStatus('SUCCESS')
+    } catch (failure) {
+      setTransformStatus('ERROR'); setError(failure instanceof Error ? failure.message : 'Image upload failed')
+    } finally { pivotRunning.current = false }
+  }
+
   return (
     <main className="app-shell min-h-screen w-full relative overflow-hidden bg-gradient-to-br from-[#040609] via-[#080d14] to-[#020406] text-slate-200">
       <div className="radar-backdrop" aria-hidden="true">
@@ -149,7 +164,7 @@ function Dashboard() {
       <div className="ambient-glow ambient-glow-radar" aria-hidden="true" />
       <div className="ambient-glow ambient-glow-counterbalance" aria-hidden="true" />
       <div className="shell-vignette" aria-hidden="true" />
-      <HeaderControls status={transformStatus} error={error} investigationId={investigationId} onEngage={runTransform} />
+      <HeaderControls status={transformStatus} error={error} investigationId={investigationId} onEngage={runTransform} onUploadImage={uploadImage} />
       <div className="workspace-grid grid gap-2 lg:grid-cols-[116px_minmax(0,1fr)_280px] xl:grid-cols-[190px_minmax(0,1fr)_400px]">
         <NavigationRail onOpenHistory={() => { void openHistory() }} />
         {graphView === '2D' ? (

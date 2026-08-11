@@ -1,13 +1,18 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import type { TransformStatus } from '../api'
 
-interface Props { status: TransformStatus; error: string | null; investigationId: number | null; onEngage: (domain: string) => Promise<void> }
+interface Props { status: TransformStatus; error: string | null; investigationId: number | null; onEngage: (domain: string) => Promise<void>; onUploadImage: (file: File) => Promise<void> }
 
-export function HeaderControls({ status, error, investigationId, onEngage }: Props) {
+export function HeaderControls({ status, error, investigationId, onEngage, onUploadImage }: Props) {
   const [target, setTarget] = useState('')
+  const imageInput = useRef<HTMLInputElement>(null)
   const domain = target.trim()
   const running = status === 'RUNNING'
   const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (domain && !running) void onEngage(domain) }
+  const selectImage = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (file) void onUploadImage(file).finally(() => { event.target.value = '' })
+  }
   return (
     <header className="command-header w-full h-auto min-h-[84px] flex flex-wrap xl:flex-nowrap items-center gap-5 px-5 py-4 bg-slate-950/45 backdrop-blur-2xl border border-cyan-100/[0.14] rounded-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.10),0_18px_45px_rgba(0,0,0,0.5),0_0_24px_rgba(56,189,248,0.04)] relative z-10">
       <div className="case-block">
@@ -16,6 +21,10 @@ export function HeaderControls({ status, error, investigationId, onEngage }: Pro
       </div>
 
       <div className="authority-badge">[AUTHENTICATED // SUPERUSER]</div>
+      <div className="image-ingest-control">
+        <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={selectImage} hidden />
+        <button type="button" disabled={!investigationId || running} onClick={() => imageInput.current?.click()} title={investigationId ? 'Add JPEG, PNG, or WEBP (25 MB maximum)' : 'Open an investigation first'}>ADD IMAGE</button>
+      </div>
 
       <form className="target-control" onSubmit={submit}>
         <label className="font-mono text-sm tracking-wide text-slate-200" htmlFor="target-domain">Target Domain Discovery Input</label>

@@ -12,6 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 class Settings:
     app_name: str = "SpecterLoom"
     database_path: Path = PROJECT_ROOT / "data" / "specterloom.db"
+    image_storage_path: Path = PROJECT_ROOT / "data" / "images"
 
     @classmethod
     def from_environment(cls) -> "Settings":

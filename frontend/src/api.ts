@@ -3,12 +3,13 @@ export const API_BASE_URL = 'http://127.0.0.1:8000'
 export type TransformStatus = 'READY' | 'RUNNING' | 'SUCCESS' | 'ERROR'
 
 export interface Investigation { id: number; name: string; target: string; status: string; created_at: string; updated_at: string }
-export type EntityType = 'PERSON' | 'EMAIL' | 'PHONE' | 'USERNAME' | 'DOMAIN' | 'IP' | 'HOST' | 'DNS_RECORD' | 'SOURCE' | 'NETWORK' | 'ASN' | 'ORGANIZATION' | 'REGISTRAR' | 'CERTIFICATE' | 'BUSINESS' | 'ADDRESS' | 'LOCATION' | 'PLACE'
+export type EntityType = 'IMAGE' | 'PERSON' | 'EMAIL' | 'PHONE' | 'USERNAME' | 'DOMAIN' | 'IP' | 'HOST' | 'DNS_RECORD' | 'SOURCE' | 'NETWORK' | 'ASN' | 'ORGANIZATION' | 'REGISTRAR' | 'CERTIFICATE' | 'BUSINESS' | 'ADDRESS' | 'LOCATION' | 'PLACE'
 export interface Entity { id: number; investigation_id: number; entity_type: EntityType; value: string; normalized_value: string; attributes: string | null; created_at: string }
 export interface Relationship { id: number; investigation_id: number; source_entity_id: number; target_entity_id: number; relationship_type: string; created_at: string }
 export interface Evidence { id: number; investigation_id: number; evidence_class: string; source_name: string; transform_name: string; raw_data: string; sha256: string; created_at: string }
 export interface TransformResult { investigation_id: number; transform: string; target: string; entities: Entity[]; relationships: Relationship[]; evidence: Evidence[] }
 export interface InvestigationDetail { investigation: Investigation; entities: Entity[]; relationships: Relationship[]; evidence: Evidence[] }
+export interface ImageIngestResult { investigation_id: number; entity: Entity; evidence: Evidence; relationships: Relationship[]; facts: Record<string, unknown>; reused: boolean }
 
 class ApiError extends Error {
   constructor(message: string, readonly status?: number) { super(message); this.name = 'ApiError' }
@@ -117,4 +118,18 @@ export async function executeEmailDomainTransform(id: number, entityId: number):
     if (error instanceof ApiError && error.message !== 'Backend unavailable') throw new Error(`Email domain extraction failed: ${error.message}`)
     throw error
   }
+}
+
+export async function uploadInvestigationImage(id: number, file: File): Promise<ImageIngestResult> {
+  const form = new FormData()
+  form.append('file', file)
+  let response: Response
+  try { response = await fetch(`${API_BASE_URL}/investigations/${id}/images`, { method: 'POST', body: form }) }
+  catch { throw new ApiError('Backend unavailable') }
+  if (!response.ok) {
+    let detail = `Image upload failed (${response.status})`
+    try { detail = (await response.json() as { detail?: string }).detail ?? detail } catch { /* retain status */ }
+    throw new ApiError(detail, response.status)
+  }
+  return response.json() as Promise<ImageIngestResult>
 }
