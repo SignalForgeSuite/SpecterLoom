@@ -1,10 +1,17 @@
-"""Bounded crt.sh Certificate Transparency transform with persisted provenance."""
+"""Bounded crt.sh Certificate Transparency transform with persisted provenance.
+
+Fallback source: none. crt.sh remains the sole JSON source so provenance and
+record semantics stay explicit rather than silently mixing incompatible feeds.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import time
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -15,6 +22,7 @@ from .. import models
 from .dns_adapter import normalize_domain
 
 CT_URL = "https://crt.sh/"
+LOGGER = logging.getLogger(__name__)
 
 
 class CTAdapterError(Exception):
@@ -33,30 +41,92 @@ class CTValidationError(CTAdapterError):
     pass
 
 
+class CTSourceUnavailableError(CTAdapterError):
+    """The primary CT source did not recover within the bounded retry policy."""
+
+    code = "CT_SOURCE_UNAVAILABLE"
+
+    def __init__(self, *, attempts: int, last_http_status: int | None, timed_out: bool) -> None:
+        self.attempts = attempts
+        self.last_http_status = last_http_status
+        self.timed_out = timed_out
+        super().__init__(f"{self.code}: crt.sh unavailable after {attempts} attempts")
+
+    def detail(self) -> dict[str, str | int | bool | None]:
+        return {
+            "code": self.code,
+            "message": "Certificate Transparency source is temporarily unavailable",
+            "source_name": "crt.sh",
+            "attempts_made": self.attempts,
+            "last_http_status": self.last_http_status,
+            "timeout": self.timed_out,
+        }
+
+
 class CTAdapter:
     transform_name = "CTAdapter"
-    source_name = "Certificate Transparency"
+    source_name = "crt.sh"
     max_records = 500
+    max_attempts = 3
+    retryable_statuses = frozenset({429, 502, 503, 504})
+    backoff_seconds = (1.0, 2.0)
 
-    def __init__(self, client: httpx.Client | None = None) -> None:
+    def __init__(self, client: httpx.Client | None = None, *, sleep=time.sleep) -> None:
+        self._sleep = sleep
         self.client = client or httpx.Client(
-            transport=httpx.HTTPTransport(retries=1),
-            timeout=httpx.Timeout(10.0),
+            # Application retries are deliberate and observable; transport retries
+            # are disabled so the three-attempt ceiling is exact.
+            transport=httpx.HTTPTransport(retries=0),
+            timeout=httpx.Timeout(10.0, connect=4.0, read=8.0, write=4.0, pool=4.0),
             headers={"User-Agent": "SpecterLoom/0.1 CT evidence collector"},
         )
 
     def fetch(self, domain: str) -> tuple[list[dict[str, Any]], int, bool, int]:
         domain = normalize_domain(domain)
-        try:
-            response = self.client.get(CT_URL, params={"q": f"%.{domain}", "output": "json"})
-        except httpx.TimeoutException as exc:
-            raise CTTimeoutError("Certificate Transparency lookup timed out") from exc
-        except httpx.HTTPError as exc:
-            raise CTAdapterError("Certificate Transparency service unavailable") from exc
-        if response.status_code == 429:
-            raise CTRateLimitError("Certificate Transparency service rate limited the request")
-        if response.status_code != 200:
-            raise CTAdapterError(f"Certificate Transparency service returned HTTP {response.status_code}")
+        response: httpx.Response | None = None
+        last_status: int | None = None
+        timed_out = False
+        for attempt in range(1, self.max_attempts + 1):
+            LOGGER.info("CT source request source=crt.sh attempt=%d/%d", attempt, self.max_attempts)
+            try:
+                response = self.client.get(CT_URL, params={"q": f"%.{domain}", "output": "json"})
+            except httpx.TimeoutException:
+                timed_out = True
+                LOGGER.warning("CT source timeout source=crt.sh attempt=%d/%d", attempt, self.max_attempts)
+                if attempt == self.max_attempts:
+                    break
+                self._sleep(self.backoff_seconds[attempt - 1])
+                continue
+            except httpx.HTTPError as exc:
+                LOGGER.warning("CT source request error source=crt.sh attempt=%d", attempt)
+                raise CTAdapterError("Certificate Transparency service unavailable") from exc
+
+            last_status = response.status_code
+            LOGGER.info("CT source response source=crt.sh attempt=%d status=%d", attempt, last_status)
+            if last_status == 200:
+                if attempt > 1:
+                    LOGGER.info("CT source retry succeeded source=crt.sh attempt=%d", attempt)
+                break
+            if last_status not in self.retryable_statuses:
+                raise CTAdapterError(f"Certificate Transparency service returned HTTP {last_status}")
+            if attempt == self.max_attempts:
+                break
+            self._sleep(self._retry_delay(response, attempt))
+        else:  # pragma: no cover - the fixed range always exits by break/return
+            raise AssertionError("unreachable retry state")
+
+        if response is None or response.status_code != 200:
+            LOGGER.error(
+                "CT source unavailable source=crt.sh attempts=%d status=%s timeout=%s",
+                self.max_attempts,
+                last_status,
+                timed_out,
+            )
+            raise CTSourceUnavailableError(
+                attempts=self.max_attempts,
+                last_http_status=last_status,
+                timed_out=timed_out,
+            )
         try:
             payload = response.json()
         except (ValueError, json.JSONDecodeError) as exc:
@@ -65,6 +135,27 @@ class CTAdapter:
             raise CTAdapterError("Certificate Transparency response is not a record list")
         total = len(payload)
         return payload[: self.max_records], response.status_code, total > self.max_records, total
+
+    def _retry_delay(self, response: httpx.Response, attempt: int) -> float:
+        default = self.backoff_seconds[attempt - 1]
+        if response.status_code != 429:
+            return default
+        retry_after = response.headers.get("Retry-After")
+        if not retry_after:
+            return default
+        try:
+            delay = float(retry_after)
+        except ValueError:
+            try:
+                retry_at = parsedate_to_datetime(retry_after)
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=timezone.utc)
+                delay = (retry_at - datetime.now(timezone.utc)).total_seconds()
+            except (TypeError, ValueError, OverflowError):
+                return default
+        # Never let an upstream header turn an operator-driven transform into a
+        # long-running request.
+        return min(max(delay, 0.0), 3.0)
 
     @staticmethod
     def names(record: dict[str, Any], domain: str) -> set[str]:

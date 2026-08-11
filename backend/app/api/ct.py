@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Entity, Investigation
 from ..schemas import CTTransformRequest, CTTransformResponse
-from ..services.ct_adapter import CTAdapter, CTAdapterError, CTRateLimitError, CTTimeoutError, CTValidationError
+from ..services.ct_adapter import CTAdapter, CTAdapterError, CTRateLimitError, CTSourceUnavailableError, CTTimeoutError, CTValidationError
 
 router = APIRouter(prefix="/investigations", tags=["transforms"])
 
@@ -26,6 +26,8 @@ def run_ct_transform(data: CTTransformRequest, session: Annotated[Session, Depen
         entities, relationships, evidence, metadata = adapter.run(session, investigation, entity)
     except CTValidationError as exc:
         session.rollback(); raise HTTPException(422, str(exc)) from exc
+    except CTSourceUnavailableError as exc:
+        session.rollback(); raise HTTPException(502, exc.detail()) from exc
     except CTRateLimitError as exc:
         session.rollback(); raise HTTPException(429, str(exc)) from exc
     except CTTimeoutError as exc:
