@@ -9,8 +9,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.database import Base
-from app.models import Entity, EntityType, Investigation
-from app.services.ct_adapter import CTAdapter, CTAdapterError, CTValidationError
+from app.models import Entity, EntityType, Evidence, Investigation, Relationship
+from app.services.ct_adapter import CTAdapter, CTAdapterError, CTSourceUnavailableError, CTValidationError
 
 
 RECORDS = [
@@ -20,12 +20,23 @@ RECORDS = [
 
 
 class StubClient:
-    def __init__(self, payload=RECORDS, status=200):
+    def __init__(self, payload=RECORDS, status=200, outcomes=None, headers=None):
         self.payload, self.status = payload, status
+        self.outcomes = list(outcomes or [])
+        self.headers = headers or {}
+        self.calls = 0
 
     def get(self, url, params):
+        self.calls += 1
         request = httpx.Request("GET", url, params=params)
-        return httpx.Response(self.status, request=request, json=self.payload)
+        outcome = self.outcomes.pop(0) if self.outcomes else self.status
+        if isinstance(outcome, Exception):
+            raise outcome
+        return httpx.Response(outcome, request=request, json=self.payload, headers=self.headers)
+
+
+def timeout():
+    return httpx.ReadTimeout("crt.sh read timed out", request=httpx.Request("GET", "https://crt.sh/"))
 
 
 @pytest.fixture
@@ -73,6 +84,71 @@ def test_persists_supported_graph_evidence_and_is_idempotent(case):
     assert len({item.id for item in second[2]}) == 2
 
 
+def test_success_on_first_attempt_does_not_sleep():
+    client = StubClient()
+    delays = []
+    records, status, _, _ = CTAdapter(client, sleep=delays.append).fetch("example.com")
+    assert records == RECORDS
+    assert status == 200
+    assert client.calls == 1
+    assert delays == []
+
+
+@pytest.mark.parametrize(
+    ("first_failure", "expected_delay"),
+    [(timeout(), 1.0), (502, 1.0)],
+)
+def test_transient_failure_then_success(first_failure, expected_delay):
+    client = StubClient(outcomes=[first_failure, 200])
+    delays = []
+    records, _, _, _ = CTAdapter(client, sleep=delays.append).fetch("example.com")
+    assert records == RECORDS
+    assert client.calls == 2
+    assert delays == [expected_delay]
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "last_status", "timed_out"),
+    [([502, 502, 502], 502, False), ([timeout(), timeout(), timeout()], None, True)],
+)
+def test_repeated_transient_failure_returns_structured_unavailable(outcomes, last_status, timed_out):
+    client = StubClient(outcomes=outcomes)
+    delays = []
+    with pytest.raises(CTSourceUnavailableError) as raised:
+        CTAdapter(client, sleep=delays.append).fetch("example.com")
+    assert raised.value.detail() == {
+        "code": "CT_SOURCE_UNAVAILABLE",
+        "message": "Certificate Transparency source is temporarily unavailable",
+        "source_name": "crt.sh",
+        "attempts_made": 3,
+        "last_http_status": last_status,
+        "timeout": timed_out,
+    }
+    assert client.calls == 3
+    assert delays == [1.0, 2.0]
+
+
+def test_http_400_does_not_retry():
+    client = StubClient(status=400)
+    with pytest.raises(CTAdapterError, match="HTTP 400"):
+        CTAdapter(client, sleep=lambda _: pytest.fail("must not sleep")).fetch("example.com")
+    assert client.calls == 1
+
+
+def test_http_429_respects_bounded_retry_after():
+    client = StubClient(outcomes=[429, 200], headers={"Retry-After": "30"})
+    delays = []
+    CTAdapter(client, sleep=delays.append).fetch("example.com")
+    assert client.calls == 2
+    assert delays == [3.0]
+
+
+def test_empty_success_is_not_source_failure():
+    client = StubClient(payload=[])
+    assert CTAdapter(client, sleep=lambda _: None).fetch("example.com") == ([], 200, False, 0)
+    assert client.calls == 1
+
+
 def test_unsupported_entity_and_failure_preserve_case(case):
     session, investigation, domain = case
     host = Entity(investigation_id=investigation.id, entity_type=EntityType.HOST, value="www.example.com", normalized_value="www.example.com")
@@ -80,9 +156,25 @@ def test_unsupported_entity_and_failure_preserve_case(case):
     with pytest.raises(CTValidationError):
         CTAdapter(StubClient()).run(session, investigation, host)
     with pytest.raises(CTAdapterError):
-        CTAdapter(StubClient(status=503)).run(session, investigation, domain)
+        CTAdapter(StubClient(status=503), sleep=lambda _: None).run(session, investigation, domain)
     session.rollback()
     assert session.get(Investigation, investigation.id).name == "Existing case"
+    assert session.query(Entity).count() == 2
+    assert session.query(Relationship).count() == 0
+    assert session.query(Evidence).count() == 0
+
+
+def test_successful_retry_persists_evidence_once_and_keeps_duplicate_prevention(case):
+    session, investigation, domain = case
+    client = StubClient(outcomes=[502, 200])
+    adapter = CTAdapter(client, sleep=lambda _: None)
+    first = adapter.run(session, investigation, domain)
+    second = adapter.run(session, investigation, domain)
+    assert client.calls == 3
+    assert len(first[2]) == len(second[2]) == 2
+    assert session.query(Evidence).count() == 2
+    assert session.query(Relationship).count() == 8
+    assert {item.source_name for item in session.query(Evidence)} == {"crt.sh"}
 
 
 def test_record_cap_is_reported():
