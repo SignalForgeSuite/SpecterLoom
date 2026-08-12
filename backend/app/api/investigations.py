@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..repositories import investigations
-from ..schemas import InvestigationCreate, InvestigationDetail, InvestigationRead
+from ..schemas import InvestigationCreate, InvestigationDetail, InvestigationRead, InvestigationUpdate
 
 router = APIRouter(prefix="/investigations", tags=["investigations"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -35,3 +35,17 @@ def get_investigation(
         relationships=investigation.relationships,
         evidence=investigation.evidence,
     )
+
+
+@router.patch("/{investigation_id}", response_model=InvestigationRead)
+def update_investigation(
+    data: InvestigationUpdate,
+    session: DatabaseSession,
+    investigation_id: Annotated[int, Path(ge=1)],
+) -> InvestigationRead:
+    investigation = investigations.get_detail(session, investigation_id)
+    if investigation is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Investigation not found")
+    if not data.model_fields_set:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="No metadata changes supplied")
+    return InvestigationRead.model_validate(investigations.update_metadata(session, investigation, data))

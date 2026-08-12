@@ -203,6 +203,7 @@ class GeocodeAdapter:
         for relationship in relationships:
             if evidence not in relationship.evidence:
                 relationship.evidence.append(evidence)
+        investigation.updated_at = models.utc_now()
         session.commit()
         return {"status": "RESOLVED", "message": None, "candidates": candidates, "entities": self._unique(discovered), "relationships": self._unique(relationships), "evidence": [evidence]}
 

@@ -53,6 +53,7 @@ class Investigation(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
     target: Mapped[str] = mapped_column(String(2048))
     status: Mapped[InvestigationStatus] = mapped_column(
         SqlEnum(InvestigationStatus, native_enum=False), default=InvestigationStatus.OPEN

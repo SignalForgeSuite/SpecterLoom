@@ -212,6 +212,7 @@ class CTAdapter:
                     relationship.evidence.append(evidence)
             relationships.extend(supported)
             evidence_items.append(evidence)
+        investigation.updated_at = models.utc_now()
         session.commit()
         unique = lambda values: list({value.id: value for value in values}.values())
         return unique(entities), unique(relationships), unique(evidence_items), {"truncated": truncated, "returned_records": len(records), "total_records": total, "record_cap": self.max_records}

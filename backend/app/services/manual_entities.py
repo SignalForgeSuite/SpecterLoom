@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Entity, Evidence, EvidenceClass, Investigation
+from ..models import Entity, Evidence, EvidenceClass, Investigation, utc_now
 from ..schemas import ManualEntityCreate
 from .contact_entities import canonical_json
 from .geocode_adapter import normalize_text
@@ -55,6 +55,7 @@ def ingest_manual_entity(
     session.add(evidence)
     session.flush()
     entity.evidence.append(evidence)
+    investigation.updated_at = utc_now()
     session.commit()
     session.refresh(entity)
     session.refresh(evidence)

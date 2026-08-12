@@ -17,10 +17,27 @@ class InvestigationRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     name: str
+    description: str | None
     target: str
     status: InvestigationStatus
     created_at: datetime
     updated_at: datetime
+
+
+class InvestigationUpdate(BaseModel):
+    """Explicit allowlist of case-file metadata that operators may change."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    description: str | None = Field(default=None, max_length=10000)
+    status: InvestigationStatus | None = None
+
+    @field_validator("name")
+    @classmethod
+    def name_must_not_be_blank(cls, value: str | None) -> str | None:
+        if value is not None and not value:
+            raise ValueError("Case name must not be empty")
+        return value
 
 
 class EntityRead(BaseModel):
