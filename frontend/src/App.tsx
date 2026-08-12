@@ -1,7 +1,8 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useRef, useState } from 'react'
-import { addInvestigationEntity, createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, updateInvestigation, uploadInvestigationImage, type Entity, type Investigation, type InvestigationUpdate, type ManualEntityInput, type TransformResult, type TransformStatus } from './api'
+import { addInvestigationEntity, createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, updateInvestigation, uploadInvestigationImage, type Entity, type ImageUploadInput, type Investigation, type InvestigationUpdate, type ManualEntityInput, type TransformResult, type TransformStatus } from './api'
 import { AddEntityDialog } from './components/AddEntityDialog'
+import { AddImageDialog } from './components/AddImageDialog'
 import { CaseEditor } from './components/CaseEditor'
 import { GraphWorkspace } from './components/GraphWorkspace'
 import { GraphWorkspace3D } from './components/GraphWorkspace3D'
@@ -66,6 +67,10 @@ function Dashboard() {
   const [addEntityOpen, setAddEntityOpen] = useState(false)
   const [addEntitySubmitting, setAddEntitySubmitting] = useState(false)
   const [addEntityError, setAddEntityError] = useState<string | null>(null)
+  const [addImageOpen, setAddImageOpen] = useState(false)
+  const [addImageSubmitting, setAddImageSubmitting] = useState(false)
+  const [addImageError, setAddImageError] = useState<string | null>(null)
+  const [addImageResult, setAddImageResult] = useState<string | null>(null)
   const pivotRunning = useRef(false)
 
   const detailAsResult = (detail: Awaited<ReturnType<typeof getInvestigation>>): TransformResult => ({
@@ -127,19 +132,23 @@ function Dashboard() {
     }
   }
 
-  const uploadImage = async (file: File) => {
-    if (!investigationId || pivotRunning.current) return
-    pivotRunning.current = true; setTransformStatus('RUNNING'); setError(null)
+  const uploadImage = async (input: ImageUploadInput) => {
+    if (!investigationId) { setAddImageError('No active investigation'); return }
+    if (pivotRunning.current) return
+    pivotRunning.current = true; setAddImageSubmitting(true); setAddImageError(null); setAddImageResult(null); setTransformStatus('RUNNING'); setError(null)
     try {
-      const uploaded = await uploadInvestigationImage(investigationId, file)
+      const uploaded = await uploadInvestigationImage(investigationId, input)
       const detail = await getInvestigation(investigationId)
       const completeResult = detailAsResult(detail)
       setResult(completeResult)
       setSelectedEntity(completeResult.entities.find((entity) => entity.id === uploaded.entity.id) ?? null)
       setTransformStatus('SUCCESS')
+      if (uploaded.reused) setAddImageResult('Image already exists in this case. The existing IMAGE node was selected.')
+      else setAddImageOpen(false)
     } catch (failure) {
-      setTransformStatus('ERROR'); setError(failure instanceof Error ? failure.message : 'Image upload failed')
-    } finally { pivotRunning.current = false }
+      const message = failure instanceof Error ? failure.message : 'Image upload failed'
+      setTransformStatus('ERROR'); setError(message); setAddImageError(message)
+    } finally { pivotRunning.current = false; setAddImageSubmitting(false) }
   }
 
   const addEntity = async (input: ManualEntityInput) => {
@@ -206,7 +215,7 @@ function Dashboard() {
       <div className="ambient-glow ambient-glow-radar" aria-hidden="true" />
       <div className="ambient-glow ambient-glow-counterbalance" aria-hidden="true" />
       <div className="shell-vignette" aria-hidden="true" />
-      <HeaderControls status={transformStatus} error={error} investigation={activeInvestigation} onEditCase={() => { setCaseError(null); setCaseEditorOpen(true) }} onEngage={runTransform} onUploadImage={uploadImage} onAddEntity={() => { setAddEntityError(null); setAddEntityOpen(true) }} />
+      <HeaderControls status={transformStatus} error={error} investigation={activeInvestigation} onEditCase={() => { setCaseError(null); setCaseEditorOpen(true) }} onEngage={runTransform} onAddImage={() => { setAddImageError(null); setAddImageResult(null); setAddImageOpen(true) }} onAddEntity={() => { setAddEntityError(null); setAddEntityOpen(true) }} />
       <div className="workspace-grid grid gap-2 lg:grid-cols-[116px_minmax(0,1fr)_280px] xl:grid-cols-[190px_minmax(0,1fr)_400px]">
         <NavigationRail onOpenHistory={() => { void openHistory() }} />
         {graphView === '2D' ? (
@@ -220,6 +229,7 @@ function Dashboard() {
       </div>
       {historyOpen && <InvestigationHistory investigations={investigations} loading={historyLoading} openingId={openingId} error={historyError} onClose={() => setHistoryOpen(false)} onSelect={(investigation) => { void reopenInvestigation(investigation) }} />}
       <AddEntityDialog open={addEntityOpen} investigationId={investigationId} submitting={addEntitySubmitting} error={addEntityError} onClose={() => { setAddEntityOpen(false); setAddEntityError(null) }} onSubmit={addEntity} />
+      <AddImageDialog open={addImageOpen} investigationId={investigationId} submitting={addImageSubmitting} error={addImageError} resultMessage={addImageResult} onClose={() => { setAddImageOpen(false); setAddImageError(null); setAddImageResult(null) }} onSubmit={uploadImage} />
       <CaseEditor investigation={activeInvestigation} open={caseEditorOpen} submitting={caseSubmitting} error={caseError} onClose={() => { if (!caseSubmitting) { setCaseEditorOpen(false); setCaseError(null) } }} onSubmit={saveCase} />
     </main>
   )

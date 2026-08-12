@@ -15,7 +15,7 @@ export const TRANSFORM_REGISTRY: readonly TransformDefinition[] = [
   { id: 'rdap', label: 'RDAP', allowedEntityTypes: ['DOMAIN', 'IP'], description: 'Retrieve registration and network ownership data.', apiAction: 'rdap' },
   { id: 'ct', label: 'CT', allowedEntityTypes: ['DOMAIN'], description: 'Discover certificate-backed hosts from public CT records.', apiAction: 'ct' },
   { id: 'geocode', label: 'GEOCODE', allowedEntityTypes: ['BUSINESS', 'ADDRESS', 'PLACE'], description: 'Resolve strong public OpenStreetMap place matches.', apiAction: 'geocode' },
-  { id: 'email-domain', label: 'DOMAIN EXTRACTION', allowedEntityTypes: ['EMAIL'], description: 'Extract the validated domain encoded in this email address.', apiAction: 'email-domain' },
+  { id: 'email-domain', label: 'EMAIL DOMAIN', allowedEntityTypes: ['EMAIL'], description: 'Extract the email domain as a DOMAIN entity.', apiAction: 'email-domain' },
 ]
 
 export function transformsForEntityType(entityType: EntityType): readonly TransformDefinition[] {

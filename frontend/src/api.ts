@@ -152,9 +152,14 @@ export async function executeEmailDomainTransform(id: number, entityId: number):
   }
 }
 
-export async function uploadInvestigationImage(id: number, file: File): Promise<ImageIngestResult> {
+export interface ImageUploadInput { file: File; source_name?: string; source_reference?: string; notes?: string }
+
+export async function uploadInvestigationImage(id: number, input: ImageUploadInput): Promise<ImageIngestResult> {
   const form = new FormData()
-  form.append('file', file)
+  form.append('file', input.file)
+  if (input.source_name?.trim()) form.append('source_name', input.source_name.trim())
+  if (input.source_reference?.trim()) form.append('source_reference', input.source_reference.trim())
+  if (input.notes?.trim()) form.append('notes', input.notes.trim())
   let response: Response
   try { response = await fetch(`${API_BASE_URL}/investigations/${id}/images`, { method: 'POST', body: form }) }
   catch { throw new ApiError('Backend unavailable') }
