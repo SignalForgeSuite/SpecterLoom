@@ -354,3 +354,19 @@ button, input { font: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .target-reticle { animation: none; }
 }
+
+.map-workspace { border: 1px solid rgba(103,232,249,.14); background: rgba(10,18,32,.48); backdrop-filter: blur(24px); }
+.map-stage { background: #071014; }
+.map-canvas { position: absolute; inset: 0; overflow: hidden; background: #102027; }
+.map-tiles { position: absolute; inset: 0; opacity: .78; filter: saturate(.55) brightness(.72) contrast(1.15); }
+.map-tiles img { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; }
+.map-canvas::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: rgba(2,10,16,.16); box-shadow: inset 0 0 55px rgba(0,0,0,.48); }
+.map-marker { position: absolute; z-index: 4; width: 24px; height: 32px; padding: 0; transform: translate(-50%,-100%); border: 0; background: transparent; cursor: pointer; }
+.map-marker > i { display: block; width: 20px; height: 20px; transform: rotate(45deg); border: 2px solid #d1fae5; border-radius: 50% 50% 50% 4px; background: #10b981; box-shadow: 0 0 14px rgba(16,185,129,.75); }
+.map-marker > i::after { content: ''; position: absolute; width: 5px; height: 5px; left: 5.5px; top: 5.5px; border-radius: 50%; background: #052e2b; }
+.map-marker[data-selected="true"] > i { border-color: white; background: #22d3ee; box-shadow: 0 0 0 4px rgba(34,211,238,.25),0 0 20px #22d3ee; }
+.map-popup { position: absolute; left: 26px; bottom: 18px; display: grid; width: min(240px,42vw); padding: 9px 10px; border: 1px solid rgba(110,231,183,.55); border-radius: 7px; background: rgba(3,12,18,.96); box-shadow: 0 10px 28px rgba(0,0,0,.55); color: #dbeafe; text-align: left; white-space: normal; font: 500 10px/1.4 'IBM Plex Mono',monospace; }
+.map-popup b { color: #6ee7b7; font-size: 8px; letter-spacing: .13em; }.map-popup strong { margin: 3px 0; overflow-wrap: anywhere; }.map-popup small { color: #a5f3fc; }.map-popup em { margin-top: 7px; color: #94a3b8; font-size: 9px; font-style: normal; white-space: pre-line; overflow-wrap: anywhere; }
+.map-attribution { position: absolute; z-index: 5; right: 4px; bottom: 4px; padding: 2px 5px; background: rgba(255,255,255,.85); color: #17404c; font: 9px sans-serif; text-decoration: none; }
+.map-source-warning { position: absolute; z-index: 3; top: 10px; left: 50%; transform: translateX(-50%); padding: 5px 9px; border: 1px solid rgba(251,191,36,.35); background: rgba(20,14,2,.88); color: #fcd34d; font: 9px 'IBM Plex Mono',monospace; }
+.map-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; padding: 24px; color: #64748b; text-align: center; font: 11px 'IBM Plex Mono',monospace; }.map-empty strong { color: #94a3b8; letter-spacing: .08em; }
