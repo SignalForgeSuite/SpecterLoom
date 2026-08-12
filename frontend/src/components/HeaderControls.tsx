@@ -1,19 +1,14 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import type { Investigation, TransformStatus } from '../api'
 
-interface Props { status: TransformStatus; error: string | null; investigation: Investigation | null; onEditCase: () => void; onEngage: (domain: string) => Promise<void>; onUploadImage: (file: File) => Promise<void>; onAddEntity: () => void }
+interface Props { status: TransformStatus; error: string | null; investigation: Investigation | null; onEditCase: () => void; onEngage: (domain: string) => Promise<void>; onAddImage: () => void; onAddEntity: () => void }
 
-export function HeaderControls({ status, error, investigation, onEditCase, onEngage, onUploadImage, onAddEntity }: Props) {
+export function HeaderControls({ status, error, investigation, onEditCase, onEngage, onAddImage, onAddEntity }: Props) {
   const [target, setTarget] = useState('')
-  const imageInput = useRef<HTMLInputElement>(null)
   const domain = target.trim()
   const running = status === 'RUNNING'
   const investigationId = investigation?.id ?? null
   const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (domain && !running) void onEngage(domain) }
-  const selectImage = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (file) void onUploadImage(file).finally(() => { event.target.value = '' })
-  }
   return (
     <header className="command-header w-full h-auto min-h-[84px] flex flex-wrap xl:flex-nowrap items-center gap-5 px-5 py-4 bg-slate-950/45 backdrop-blur-2xl border border-cyan-100/[0.14] rounded-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.10),0_18px_45px_rgba(0,0,0,0.5),0_0_24px_rgba(56,189,248,0.04)] relative z-10">
       <div className="case-block">
@@ -23,8 +18,7 @@ export function HeaderControls({ status, error, investigation, onEditCase, onEng
 
       <div className="authority-badge">[AUTHENTICATED // SUPERUSER]</div>
       <div className="image-ingest-control">
-        <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={selectImage} hidden />
-        <button type="button" disabled={!investigationId || running} onClick={() => imageInput.current?.click()} title={investigationId ? 'Add JPEG, PNG, or WEBP (25 MB maximum)' : 'Open an investigation first'}>ADD IMAGE</button>
+        <button type="button" disabled={!investigationId || running} onClick={onAddImage} title={investigationId ? 'Add JPEG, PNG, or WEBP (25 MB maximum)' : 'Open an investigation first'}>ADD IMAGE</button>
       </div>
       <div className="image-ingest-control">
         <button type="button" disabled={!investigationId || running} onClick={onAddEntity} title={investigationId ? 'Add a supported entity to this case' : 'Open an investigation first'}>ADD ENTITY</button>

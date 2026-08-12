@@ -137,6 +137,10 @@ button, input { font: inherit; }
 .entity-dialog input, .entity-dialog select, .entity-dialog textarea { width: 100%; border: 1px solid rgba(255, 255, 255, .12); border-radius: 9px; background: rgba(0, 0, 0, .3); padding: 10px 12px; color: #e2e8f0; font: 13px ui-monospace, monospace; outline: none; }
 .entity-dialog input:focus, .entity-dialog select:focus, .entity-dialog textarea:focus { border-color: rgba(34, 211, 238, .45); box-shadow: 0 0 0 2px rgba(34, 211, 238, .08); }
 .entity-dialog-error { margin: 8px 0 0; color: #fda4af; font: 12px/1.4 ui-monospace, monospace; }
+.entity-dialog-success { margin: 8px 0 0; color: #86efac; font: 13px/1.5 ui-monospace, monospace; }
+.form-helper { margin: 2px 0 5px; color: #94a3b8; font: 13px/1.5 ui-monospace, monospace; }
+.selected-file { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid rgba(34,211,238,.2); border-radius: 9px; background: rgba(8,145,178,.08); font: 13px/1.4 ui-monospace, monospace; }
+.selected-file span { color: #94a3b8; }
 .entity-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
 .entity-dialog-actions button { border: 1px solid rgba(255,255,255,.14); border-radius: 9px; padding: 10px 14px; background: rgba(15, 23, 42, .8); color: #cbd5e1; font: 800 10px ui-monospace, monospace; letter-spacing: .1em; }
 .entity-dialog-actions button[type="submit"] { border-color: rgba(244, 63, 94, .35); background: #be123c; color: white; }
@@ -250,6 +254,8 @@ button, input { font: inherit; }
 .inspector-heading { height: 70px; flex-basis: 70px; padding-inline: 18px; }
 .inspector-heading h2 { font-size: 16px; line-height: 1.4; }
 .inspector-content { flex: 1; min-height: 0; overflow-y: auto; }
+.fact-subheading { margin: 18px 18px 7px 25px; color: #a5f3fc; font: 700 12px/1.4 'IBM Plex Mono', monospace; letter-spacing: .12em; }
+.fact-row { display: contents; }
 .registry-section { min-height: 126px; padding: 16px 18px; border-bottom: 1px solid rgba(148, 210, 235, 0.14); background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(56, 189, 248, 0.008)); transition: background 200ms ease-out, border-color 200ms ease-out; }
 .registry-section:hover { background: linear-gradient(180deg, rgba(56, 189, 248, 0.055), rgba(255, 255, 255, 0.012)); }
 .registry-title { display: flex; align-items: baseline; gap: 10px; }

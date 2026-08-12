@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ManualEntityInput, ManualEntityType } from '../api'
 
-const ENTITY_TYPES: readonly ManualEntityType[] = ['BUSINESS', 'ADDRESS', 'PLACE', 'EMAIL', 'PHONE', 'USERNAME', 'PERSON']
+const ENTITY_GROUPS: ReadonlyArray<{ label: string; types: readonly ManualEntityType[] }> = [
+  { label: 'CONTACT', types: ['PERSON', 'EMAIL', 'PHONE', 'USERNAME'] },
+  { label: 'LOCATION / BUSINESS', types: ['BUSINESS', 'ADDRESS', 'PLACE'] },
+]
 const CONTACT_TYPES: readonly ManualEntityType[] = ['EMAIL', 'PHONE', 'USERNAME', 'PERSON']
 
 interface Props {
@@ -14,7 +17,7 @@ interface Props {
 }
 
 export function AddEntityDialog({ open, investigationId, submitting, error, onClose, onSubmit }: Props) {
-  const [entityType, setEntityType] = useState<ManualEntityType>('BUSINESS')
+  const [entityType, setEntityType] = useState<ManualEntityType>('PERSON')
   const [value, setValue] = useState('')
   const [sourceName, setSourceName] = useState('')
   const [sourceReference, setSourceReference] = useState('')
@@ -46,10 +49,11 @@ export function AddEntityDialog({ open, investigationId, submitting, error, onCl
         <form onSubmit={(event) => { void submit(event) }}>
           <label htmlFor="manual-entity-type">ENTITY TYPE</label>
           <select id="manual-entity-type" value={entityType} disabled={submitting} onChange={(event) => setEntityType(event.target.value as ManualEntityType)}>
-            {ENTITY_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+            {ENTITY_GROUPS.map((group) => <optgroup key={group.label} label={group.label}>{group.types.map((type) => <option key={type} value={type}>{type}</option>)}</optgroup>)}
           </select>
           <label htmlFor="manual-entity-value">VALUE</label>
           <input ref={valueInput} id="manual-entity-value" value={value} maxLength={2048} disabled={submitting} onChange={(event) => setValue(event.target.value)} required />
+          {entityType === 'PERSON' && <p className="form-helper">Person entities require an explicit public source or operator observation. A matching name is not identity proof.</p>}
           <label htmlFor="manual-source-name">SOURCE NAME {provenanceRequired && <span aria-hidden="true">*</span>}</label>
           <input id="manual-source-name" value={sourceName} maxLength={255} disabled={submitting} onChange={(event) => setSourceName(event.target.value)} required={provenanceRequired} placeholder={provenanceRequired ? 'Required for contact entities' : 'Manual Investigation Entry (default)'} />
           <label htmlFor="manual-source-reference">SOURCE REFERENCE {provenanceRequired && <span aria-hidden="true">*</span>}</label>
@@ -58,7 +62,7 @@ export function AddEntityDialog({ open, investigationId, submitting, error, onCl
           <textarea id="manual-entity-notes" value={notes} maxLength={10000} rows={3} disabled={submitting} onChange={(event) => setNotes(event.target.value)} />
           {error && <p className="entity-dialog-error" role="alert">{error}</p>}
           {!investigationId && <p className="entity-dialog-error" role="alert">No active investigation</p>}
-          <div className="entity-dialog-actions"><button type="button" onClick={onClose} disabled={submitting}>CANCEL</button><button type="submit" disabled={!investigationId || !value.trim() || submitting}>{submitting ? 'ADDING…' : 'ADD TO CASE'}</button></div>
+          <div className="entity-dialog-actions"><button type="button" onClick={onClose} disabled={submitting}>CANCEL</button><button type="submit" disabled={!investigationId || !value.trim() || (provenanceRequired && (!sourceName.trim() || !sourceReference.trim())) || submitting}>{submitting ? 'ADDING…' : 'ADD TO CASE'}</button></div>
         </form>
       </section>
     </div>
