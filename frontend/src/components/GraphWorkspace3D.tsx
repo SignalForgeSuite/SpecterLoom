@@ -1,6 +1,8 @@
 import { Component, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react'
 import ForceGraph3D from 'react-force-graph-3d'
 import type { Entity, Relationship, TransformResult, TransformStatus } from '../api'
+import { ENTITY_VISUALS, entityTooltip, fullEntityLabel } from '../graph/entityVisuals'
+import { EntityLegend } from './EntityLegend'
 
 interface GraphNode {
   id: string
@@ -19,6 +21,7 @@ interface GraphLink {
 interface Props {
   result: TransformResult | null
   status: TransformStatus
+  selectedEntity: Entity | null
   onSelectEntity: (entity: Entity) => void
   view: '2D' | '3D'
   onChangeView: (view: '2D' | '3D') => void
@@ -44,38 +47,11 @@ class Graph3DErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 }
 
-const NODE_COLORS: Record<Entity['entity_type'], string> = {
-  IMAGE: '#f43f5e',
-  PERSON: '#facc15',
-  EMAIL: '#2dd4bf',
-  PHONE: '#e879f9',
-  USERNAME: '#8b5cf6',
-  DOMAIN: '#e11d48',
-  IP: '#38bdf8',
-  HOST: '#14b8a6',
-  DNS_RECORD: '#a78bfa',
-  CERTIFICATE: '#f59e0b',
-  SOURCE: '#94a3b8',
-  NETWORK: '#f59e0b',
-  ASN: '#fb923c',
-  ORGANIZATION: '#facc15',
-  REGISTRAR: '#c084fc',
-  BUSINESS: '#f59e0b',
-  ADDRESS: '#d6a34a',
-  LOCATION: '#22c55e',
-  PLACE: '#10b981',
-}
-
-function entityLabel(entity: Entity): string {
-  if (entity.entity_type !== 'IMAGE' || !entity.attributes) return entity.value
-  try { return (JSON.parse(entity.attributes) as { original_filename?: string }).original_filename ?? entity.value }
-  catch { return entity.value }
-}
-
-function Graph3DCanvas({ result, onSelectEntity }: Pick<Props, 'result' | 'onSelectEntity'>) {
+function Graph3DCanvas({ result, selectedEntity, onSelectEntity }: Pick<Props, 'result' | 'selectedEntity' | 'onSelectEntity'>) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 1, height: 1 })
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [hoveredEntity, setHoveredEntity] = useState<Entity | null>(null)
+  const selectedId = selectedEntity ? String(selectedEntity.id) : null
 
   useEffect(() => {
     const container = containerRef.current
@@ -87,10 +63,8 @@ function Graph3DCanvas({ result, onSelectEntity }: Pick<Props, 'result' | 'onSel
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => { setSelectedId(null) }, [result])
-
   const graphData = useMemo(() => ({
-    nodes: result?.entities.map((entity): GraphNode => ({ id: String(entity.id), name: entityLabel(entity), type: entity.entity_type, entity })) ?? [],
+    nodes: result?.entities.map((entity): GraphNode => ({ id: String(entity.id), name: fullEntityLabel(entity), type: entity.entity_type, entity })) ?? [],
     links: result?.relationships.map((relationship): GraphLink => ({ source: String(relationship.source_entity_id), target: String(relationship.target_entity_id), label: relationship.relationship_type, relationship })) ?? [],
   }), [result])
 
@@ -102,9 +76,9 @@ function Graph3DCanvas({ result, onSelectEntity }: Pick<Props, 'result' | 'onSel
           height={size.height}
           graphData={graphData}
           backgroundColor="rgba(0,0,0,0)"
-          nodeLabel={(node: GraphNode) => `${node.type}: ${node.name}`}
-          nodeColor={(node: GraphNode) => selectedId === node.id ? '#ffffff' : NODE_COLORS[node.type]}
-          nodeVal={(node: GraphNode) => node.type === 'IMAGE' ? 7 : node.type === 'DOMAIN' ? 7 : node.type === 'BUSINESS' ? 6 : node.type === 'LOCATION' || node.type === 'PLACE' ? 5 : node.type === 'DNS_RECORD' ? 2.5 : node.type === 'CERTIFICATE' ? 3 : 4}
+          nodeLabel={(node: GraphNode) => entityTooltip(node.entity)}
+          nodeColor={(node: GraphNode) => ENTITY_VISUALS[node.type].color}
+          nodeVal={(node: GraphNode) => ENTITY_VISUALS[node.type].size3D * (selectedId === node.id ? 1.75 : 1)}
           nodeOpacity={0.92}
           linkLabel={(link: GraphLink) => link.label}
           linkColor={() => 'rgba(103, 232, 249, 0.32)'}
@@ -115,9 +89,12 @@ function Graph3DCanvas({ result, onSelectEntity }: Pick<Props, 'result' | 'onSel
           enableNodeDrag
           enableNavigationControls
           showNavInfo={false}
-          onNodeClick={(node: GraphNode) => { setSelectedId(node.id); onSelectEntity(node.entity) }}
+          onNodeHover={(node: GraphNode | null) => setHoveredEntity(node?.entity ?? null)}
+          onNodeClick={(node: GraphNode) => onSelectEntity(node.entity)}
         />
       )}
+      {hoveredEntity && <div className="graph-3d-hover-label" role="tooltip"><strong>{hoveredEntity.entity_type}</strong><span>{fullEntityLabel(hoveredEntity)}</span></div>}
+      {selectedEntity && <div className="graph-3d-selected-label" aria-live="polite"><small>SELECTED // {selectedEntity.entity_type}</small><strong>{fullEntityLabel(selectedEntity)}</strong></div>}
       {graphData.nodes.length === 0 && <div className="graph-empty-state" aria-live="polite"><span className="target-reticle" aria-hidden="true" /><p>Awaiting target domain initialization loop...</p><small>ZERO PERSISTED ENTITIES // ZERO RELATIONSHIPS</small></div>}
     </div>
   )
@@ -128,7 +105,8 @@ export function GraphWorkspace3D(props: Props) {
     <section className="graph-workspace relative z-10 overflow-hidden rounded-2xl border border-cyan-100/[0.14] bg-[#0a1220]/48 backdrop-blur-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.10),0_18px_45px_rgba(0,0,0,0.5),0_0_24px_rgba(56,189,248,0.04)]" aria-labelledby="graph-title-3d">
       <header className="panel-heading"><div><span className="eyebrow">ENTITY MAPPING CANVAS</span><h1 className="text-[15px] font-semibold tracking-wide text-slate-100" id="graph-title-3d">Persisted Relationship Graph</h1></div><div className="graph-heading-controls"><div className="graph-view-toggle" role="group" aria-label="Graph renderer"><button type="button" aria-pressed={props.view === '2D'} onClick={() => props.onChangeView('2D')}>2D</button><button type="button" aria-pressed={props.view === '3D'} onClick={() => props.onChangeView('3D')}>3D</button></div><span className="graph-status"><i /> PERSISTENCE CHANNEL {props.status}</span></div></header>
       <div className="graph-stage graph-stage-3d shadow-[inset_0_0_60px_rgba(0,0,0,0.45)]">
-        <Graph3DErrorBoundary><Graph3DCanvas result={props.result} onSelectEntity={props.onSelectEntity} /></Graph3DErrorBoundary>
+        <Graph3DErrorBoundary><Graph3DCanvas result={props.result} selectedEntity={props.selectedEntity} onSelectEntity={props.onSelectEntity} /></Graph3DErrorBoundary>
+        <EntityLegend />
         <span className="coordinate coordinate-top">3D FORCE SPACE</span><span className="coordinate coordinate-bottom">GRAPH CORE // {props.status}</span>
       </div>
     </section>
