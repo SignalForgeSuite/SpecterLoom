@@ -3,6 +3,7 @@ import ForceGraph3D from 'react-force-graph-3d'
 import type { Entity, Relationship, TransformResult, TransformStatus } from '../api'
 import { ENTITY_VISUALS, entityTooltip, fullEntityLabel } from '../graph/entityVisuals'
 import { EntityLegend } from './EntityLegend'
+import { ViewToggle, type WorkspaceView } from './MapWorkspace'
 
 interface GraphNode {
   id: string
@@ -23,8 +24,8 @@ interface Props {
   status: TransformStatus
   selectedEntity: Entity | null
   onSelectEntity: (entity: Entity) => void
-  view: '2D' | '3D'
-  onChangeView: (view: '2D' | '3D') => void
+  view: WorkspaceView
+  onChangeView: (view: WorkspaceView) => void
 }
 
 interface BoundaryProps { children: ReactNode }
@@ -103,7 +104,7 @@ function Graph3DCanvas({ result, selectedEntity, onSelectEntity }: Pick<Props, '
 export function GraphWorkspace3D(props: Props) {
   return (
     <section className="graph-workspace relative z-10 overflow-hidden rounded-2xl border border-cyan-100/[0.14] bg-[#0a1220]/48 backdrop-blur-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.10),0_18px_45px_rgba(0,0,0,0.5),0_0_24px_rgba(56,189,248,0.04)]" aria-labelledby="graph-title-3d">
-      <header className="panel-heading"><div><span className="eyebrow">ENTITY MAPPING CANVAS</span><h1 className="text-[15px] font-semibold tracking-wide text-slate-100" id="graph-title-3d">Persisted Relationship Graph</h1></div><div className="graph-heading-controls"><div className="graph-view-toggle" role="group" aria-label="Graph renderer"><button type="button" aria-pressed={props.view === '2D'} onClick={() => props.onChangeView('2D')}>2D</button><button type="button" aria-pressed={props.view === '3D'} onClick={() => props.onChangeView('3D')}>3D</button></div><span className="graph-status"><i /> PERSISTENCE CHANNEL {props.status}</span></div></header>
+      <header className="panel-heading"><div><span className="eyebrow">ENTITY MAPPING CANVAS</span><h1 className="text-[15px] font-semibold tracking-wide text-slate-100" id="graph-title-3d">Persisted Relationship Graph</h1></div><div className="graph-heading-controls"><ViewToggle view={props.view} onChange={props.onChangeView} /><span className="graph-status"><i /> PERSISTENCE CHANNEL {props.status}</span></div></header>
       <div className="graph-stage graph-stage-3d shadow-[inset_0_0_60px_rgba(0,0,0,0.45)]">
         <Graph3DErrorBoundary><Graph3DCanvas result={props.result} selectedEntity={props.selectedEntity} onSelectEntity={props.onSelectEntity} /></Graph3DErrorBoundary>
         <EntityLegend />

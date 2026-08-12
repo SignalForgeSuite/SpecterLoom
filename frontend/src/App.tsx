@@ -9,6 +9,7 @@ import { HeaderControls } from './components/HeaderControls'
 import { InvestigationHistory } from './components/InvestigationHistory'
 import { NavigationRail } from './components/NavigationRail'
 import { NodeInspector } from './components/NodeInspector'
+import { MapWorkspace, type WorkspaceView } from './components/MapWorkspace'
 import { executeEntityTransform } from './transforms/workflow'
 import type { TransformId } from './transforms/registry'
 
@@ -47,7 +48,7 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
 }
 
 function Dashboard() {
-  const [graphView, setGraphView] = useState<'2D' | '3D'>('2D')
+  const [graphView, setGraphView] = useState<WorkspaceView>('2D')
   const [transformStatus, setTransformStatus] = useState<TransformStatus>('READY')
   const [result, setResult] = useState<TransformResult | null>(null)
   const [selectedEntity, setSelectedEntity] = useState<Entity | null>(null)
@@ -210,8 +211,10 @@ function Dashboard() {
         <NavigationRail onOpenHistory={() => { void openHistory() }} />
         {graphView === '2D' ? (
           <GraphWorkspace result={result} status={transformStatus} selectedEntity={selectedEntity} onSelectEntity={setSelectedEntity} view={graphView} onChangeView={setGraphView} />
-        ) : (
+        ) : graphView === '3D' ? (
           <GraphWorkspace3D result={result} status={transformStatus} selectedEntity={selectedEntity} onSelectEntity={setSelectedEntity} view={graphView} onChangeView={setGraphView} />
+        ) : (
+          <MapWorkspace result={result} status={transformStatus} selectedEntity={selectedEntity} onSelectEntity={setSelectedEntity} view={graphView} onChangeView={setGraphView} />
         )}
         <NodeInspector selectedEntity={selectedEntity} result={result} transformStatus={transformStatus} transformError={error} onRunTransform={(transformId) => { void runEntityTransform(transformId) }} />
       </div>
