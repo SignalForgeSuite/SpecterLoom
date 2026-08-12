@@ -19,7 +19,7 @@ export function NavigationRail({ onOpenHistory }: Props) {
         <section className="nav-group" key={group.label}>
           <h2>{group.label}</h2>
           {group.items.map((item) => (
-            <button className="font-mono text-[13px] text-slate-300 hover:bg-white/[0.035] hover:text-slate-100 hover:translate-x-[2px] transition-all duration-200" type="button" key={item}>{item}</button>
+            <button type="button" key={item}>{item}</button>
           ))}
         </section>
       ))}

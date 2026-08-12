@@ -1,4 +1,5 @@
 import type { Investigation } from '../api'
+import { formatLocalDateTime } from '../utils/dateTime'
 
 interface Props {
   investigations: Investigation[]
@@ -26,7 +27,7 @@ export function InvestigationHistory({ investigations, loading, openingId, error
                     <strong>{investigation.name}</strong>
                     <span><b>TARGET</b> {investigation.target}</span>
                     <span><b>STATUS</b> {investigation.status}</span>
-                    <time dateTime={investigation.created_at}>{new Date(investigation.created_at).toLocaleString()}</time>
+                    <time dateTime={investigation.created_at}>{formatLocalDateTime(investigation.created_at)}</time>
                     {openingId === investigation.id && <em>OPENING...</em>}
                   </button>
                 </li>

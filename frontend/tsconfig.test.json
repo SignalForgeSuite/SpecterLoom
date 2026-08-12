@@ -9,5 +9,5 @@
     "outDir": ".test-build",
     "rootDir": "src"
   },
-  "include": ["src/api.ts", "src/transforms/**/*.ts"]
+  "include": ["src/api.ts", "src/transforms/**/*.ts", "src/utils/**/*.ts"]
 }
