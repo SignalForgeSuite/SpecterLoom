@@ -1,7 +1,8 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useRef, useState } from 'react'
-import { addInvestigationEntity, createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, uploadInvestigationImage, type Entity, type Investigation, type ManualEntityInput, type TransformResult, type TransformStatus } from './api'
+import { addInvestigationEntity, createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, updateInvestigation, uploadInvestigationImage, type Entity, type Investigation, type InvestigationUpdate, type ManualEntityInput, type TransformResult, type TransformStatus } from './api'
 import { AddEntityDialog } from './components/AddEntityDialog'
+import { CaseEditor } from './components/CaseEditor'
 import { GraphWorkspace } from './components/GraphWorkspace'
 import { GraphWorkspace3D } from './components/GraphWorkspace3D'
 import { HeaderControls } from './components/HeaderControls'
@@ -52,6 +53,10 @@ function Dashboard() {
   const [selectedEntity, setSelectedEntity] = useState<Entity | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [investigationId, setInvestigationId] = useState<number | null>(null)
+  const [activeInvestigation, setActiveInvestigation] = useState<Investigation | null>(null)
+  const [caseEditorOpen, setCaseEditorOpen] = useState(false)
+  const [caseSubmitting, setCaseSubmitting] = useState(false)
+  const [caseError, setCaseError] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [investigations, setInvestigations] = useState<Investigation[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
@@ -76,6 +81,7 @@ function Dashboard() {
     try {
       const investigation = await createInvestigation(domain)
       setInvestigationId(investigation.id)
+      setActiveInvestigation(investigation)
       const transformResult = await executeDnsTransform(investigation.id, domain)
       setResult(transformResult); setTransformStatus('SUCCESS')
     } catch (failure) {
@@ -96,7 +102,7 @@ function Dashboard() {
     try {
       const detail = await getInvestigation(investigation.id)
       setResult(detailAsResult(detail))
-      setInvestigationId(detail.investigation.id); setSelectedEntity(null); setTransformStatus('SUCCESS'); setError(null); setHistoryOpen(false)
+      setInvestigationId(detail.investigation.id); setActiveInvestigation(detail.investigation); setSelectedEntity(null); setTransformStatus('SUCCESS'); setError(null); setHistoryOpen(false)
     } catch (failure) { setHistoryError(failure instanceof Error ? failure.message : 'Investigation could not be reopened') }
     finally { setOpeningId(null) }
   }
@@ -152,6 +158,20 @@ function Dashboard() {
     } finally { setAddEntitySubmitting(false) }
   }
 
+  const saveCase = async (metadata: InvestigationUpdate) => {
+    if (!activeInvestigation) { setCaseError('No active investigation'); return }
+    setCaseSubmitting(true); setCaseError(null)
+    try {
+      const updated = await updateInvestigation(activeInvestigation.id, metadata)
+      if (updated.id !== activeInvestigation.id) throw new Error('Persistence returned a different investigation')
+      setActiveInvestigation(updated)
+      setInvestigations((current) => current.map((item) => item.id === updated.id ? updated : item))
+      setCaseEditorOpen(false)
+    } catch (failure) {
+      setCaseError(failure instanceof Error ? failure.message : 'Case persistence failed')
+    } finally { setCaseSubmitting(false) }
+  }
+
   return (
     <main className="app-shell min-h-screen w-full relative overflow-hidden bg-gradient-to-br from-[#040609] via-[#080d14] to-[#020406] text-slate-200">
       <div className="radar-backdrop" aria-hidden="true">
@@ -185,7 +205,7 @@ function Dashboard() {
       <div className="ambient-glow ambient-glow-radar" aria-hidden="true" />
       <div className="ambient-glow ambient-glow-counterbalance" aria-hidden="true" />
       <div className="shell-vignette" aria-hidden="true" />
-      <HeaderControls status={transformStatus} error={error} investigationId={investigationId} onEngage={runTransform} onUploadImage={uploadImage} onAddEntity={() => { setAddEntityError(null); setAddEntityOpen(true) }} />
+      <HeaderControls status={transformStatus} error={error} investigation={activeInvestigation} onEditCase={() => { setCaseError(null); setCaseEditorOpen(true) }} onEngage={runTransform} onUploadImage={uploadImage} onAddEntity={() => { setAddEntityError(null); setAddEntityOpen(true) }} />
       <div className="workspace-grid grid gap-2 lg:grid-cols-[116px_minmax(0,1fr)_280px] xl:grid-cols-[190px_minmax(0,1fr)_400px]">
         <NavigationRail onOpenHistory={() => { void openHistory() }} />
         {graphView === '2D' ? (
@@ -197,6 +217,7 @@ function Dashboard() {
       </div>
       {historyOpen && <InvestigationHistory investigations={investigations} loading={historyLoading} openingId={openingId} error={historyError} onClose={() => setHistoryOpen(false)} onSelect={(investigation) => { void reopenInvestigation(investigation) }} />}
       <AddEntityDialog open={addEntityOpen} investigationId={investigationId} submitting={addEntitySubmitting} error={addEntityError} onClose={() => { setAddEntityOpen(false); setAddEntityError(null) }} onSubmit={addEntity} />
+      <CaseEditor investigation={activeInvestigation} open={caseEditorOpen} submitting={caseSubmitting} error={caseError} onClose={() => { if (!caseSubmitting) { setCaseEditorOpen(false); setCaseError(null) } }} onSubmit={saveCase} />
     </main>
   )
 }

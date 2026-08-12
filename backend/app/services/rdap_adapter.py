@@ -174,6 +174,7 @@ class RDAPAdapter:
         for relationship in relationships:
             if evidence not in relationship.evidence:
                 relationship.evidence.append(evidence)
+        investigation.updated_at = models.utc_now()
         session.commit()
         return self._unique(entities), self._unique(relationships), [evidence]
 

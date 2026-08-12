@@ -124,6 +124,7 @@ class DNSAdapter:
             relationships.append(relationship)
             evidence_items.append(evidence)
 
+        investigation.updated_at = models.utc_now()
         session.commit()
         return (
             self._unique(entities),

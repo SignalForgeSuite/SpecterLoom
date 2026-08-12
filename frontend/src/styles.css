@@ -102,6 +102,9 @@ button, input { font: inherit; }
 
 .case-block { min-width: 0; display: grid; gap: 6px; }
 .case-block strong { overflow-wrap: anywhere; font: 500 15px 'IBM Plex Mono', monospace; color: #c6d1d7; }
+.active-case-button { display: grid; gap: 3px; max-width: 260px; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.active-case-button:hover strong, .active-case-button:focus-visible strong { color: #67e8f9; }
+.active-case-button small { color: #64748b; font: 700 9px/1.2 ui-monospace, monospace; letter-spacing: .13em; }
 .eyebrow { font: 600 11px 'IBM Plex Mono', monospace; letter-spacing: .16em; color: rgba(126, 191, 216, .55); }
 
 .authority-badge {
@@ -138,6 +141,8 @@ button, input { font: inherit; }
 .entity-dialog-actions button { border: 1px solid rgba(255,255,255,.14); border-radius: 9px; padding: 10px 14px; background: rgba(15, 23, 42, .8); color: #cbd5e1; font: 800 10px ui-monospace, monospace; letter-spacing: .1em; }
 .entity-dialog-actions button[type="submit"] { border-color: rgba(244, 63, 94, .35); background: #be123c; color: white; }
 .entity-dialog button:disabled, .entity-dialog input:disabled, .entity-dialog select:disabled, .entity-dialog textarea:disabled { cursor: not-allowed; opacity: .55; }
+.case-editor input[readonly] { color: #94a3b8; background: rgba(15, 23, 42, .45); }
+.case-editor-timestamps { display: grid; gap: 4px; margin-top: 10px; color: #64748b; font: 10px/1.4 ui-monospace, monospace; }
 
 .target-control { min-width: 0; flex: 1 1 430px; display: grid; gap: 5px; }
 .target-control label { color: #e2e8f0; font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 400; letter-spacing: .025em; }

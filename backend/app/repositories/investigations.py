@@ -27,3 +27,14 @@ def get_detail(session: Session, investigation_id: int) -> models.Investigation 
         )
     )
     return session.scalar(statement)
+
+
+def update_metadata(
+    session: Session, investigation: models.Investigation, data: schemas.InvestigationUpdate
+) -> models.Investigation:
+    changes = data.model_dump(exclude_unset=True)
+    for field, value in changes.items():
+        setattr(investigation, field, value)
+    session.commit()
+    session.refresh(investigation)
+    return investigation

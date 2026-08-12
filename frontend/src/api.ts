@@ -2,7 +2,9 @@ export const API_BASE_URL = 'http://127.0.0.1:8000'
 
 export type TransformStatus = 'READY' | 'RUNNING' | 'SUCCESS' | 'ERROR'
 
-export interface Investigation { id: number; name: string; target: string; status: string; created_at: string; updated_at: string }
+export type InvestigationStatus = 'OPEN' | 'ARCHIVED'
+export interface Investigation { id: number; name: string; description: string | null; target: string; status: InvestigationStatus; created_at: string; updated_at: string }
+export interface InvestigationUpdate { name: string; description: string | null; status: InvestigationStatus }
 export type EntityType = 'IMAGE' | 'PERSON' | 'EMAIL' | 'PHONE' | 'USERNAME' | 'DOMAIN' | 'IP' | 'HOST' | 'DNS_RECORD' | 'SOURCE' | 'NETWORK' | 'ASN' | 'ORGANIZATION' | 'REGISTRAR' | 'CERTIFICATE' | 'BUSINESS' | 'ADDRESS' | 'LOCATION' | 'PLACE'
 export interface Entity { id: number; investigation_id: number; entity_type: EntityType; value: string; normalized_value: string; attributes: string | null; created_at: string }
 export interface Relationship { id: number; investigation_id: number; source_entity_id: number; target_entity_id: number; relationship_type: string; created_at: string }
@@ -49,6 +51,21 @@ async function get<T>(path: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
+async function patch<T>(path: string, body: unknown): Promise<T> {
+  let response: Response
+  try { response = await fetch(`${API_BASE_URL}${path}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }
+  catch { throw new ApiError('Backend unavailable') }
+  if (!response.ok) {
+    let detail = ''
+    try {
+      const payload = await response.json() as { detail?: string | Array<{ msg?: string }> }
+      detail = typeof payload.detail === 'string' ? payload.detail : payload.detail?.map((item) => item.msg).filter(Boolean).join('; ') ?? ''
+    } catch { /* Use the status fallback for non-JSON server errors. */ }
+    throw new ApiError(detail || `Backend request failed (${response.status})`, response.status)
+  }
+  return response.json() as Promise<T>
+}
+
 export async function listInvestigations(): Promise<Investigation[]> {
   try { return await get('/investigations') }
   catch (error) {
@@ -69,6 +86,18 @@ export async function createInvestigation(target: string): Promise<Investigation
   try { return await post('/investigations', { name: `Investigation: ${target}`, target }) }
   catch (error) {
     if (error instanceof ApiError && error.message !== 'Backend unavailable') throw new Error(`Investigation creation failed: ${error.message}`)
+    throw error
+  }
+}
+
+export async function updateInvestigation(id: number, metadata: InvestigationUpdate): Promise<Investigation> {
+  try { return await patch(`/investigations/${id}`, metadata) }
+  catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 404) throw new Error('Investigation not found')
+      if (error.status === 422) throw new Error(`Invalid case metadata: ${error.message}`)
+      if (error.message !== 'Backend unavailable') throw new Error(`Case persistence failed: ${error.message}`)
+    }
     throw error
   }
 }

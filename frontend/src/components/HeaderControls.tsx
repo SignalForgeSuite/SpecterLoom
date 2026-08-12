@@ -1,13 +1,14 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import type { TransformStatus } from '../api'
+import type { Investigation, TransformStatus } from '../api'
 
-interface Props { status: TransformStatus; error: string | null; investigationId: number | null; onEngage: (domain: string) => Promise<void>; onUploadImage: (file: File) => Promise<void>; onAddEntity: () => void }
+interface Props { status: TransformStatus; error: string | null; investigation: Investigation | null; onEditCase: () => void; onEngage: (domain: string) => Promise<void>; onUploadImage: (file: File) => Promise<void>; onAddEntity: () => void }
 
-export function HeaderControls({ status, error, investigationId, onEngage, onUploadImage, onAddEntity }: Props) {
+export function HeaderControls({ status, error, investigation, onEditCase, onEngage, onUploadImage, onAddEntity }: Props) {
   const [target, setTarget] = useState('')
   const imageInput = useRef<HTMLInputElement>(null)
   const domain = target.trim()
   const running = status === 'RUNNING'
+  const investigationId = investigation?.id ?? null
   const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (domain && !running) void onEngage(domain) }
   const selectImage = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -17,7 +18,7 @@ export function HeaderControls({ status, error, investigationId, onEngage, onUpl
     <header className="command-header w-full h-auto min-h-[84px] flex flex-wrap xl:flex-nowrap items-center gap-5 px-5 py-4 bg-slate-950/45 backdrop-blur-2xl border border-cyan-100/[0.14] rounded-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.10),0_18px_45px_rgba(0,0,0,0.5),0_0_24px_rgba(56,189,248,0.04)] relative z-10">
       <div className="case-block">
         <span className="eyebrow">ACTIVE CASE</span>
-        <strong>case_id: {investigationId ?? 'unassigned_active_file'}</strong>
+        {investigation ? <button type="button" className="active-case-button" onClick={onEditCase} title="Edit active case metadata"><strong>{investigation.name || investigation.target}</strong><small>CASE {investigation.id} · {investigation.status}</small></button> : <strong>unassigned_active_file</strong>}
       </div>
 
       <div className="authority-badge">[AUTHENTICATED // SUPERUSER]</div>

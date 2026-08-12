@@ -104,6 +104,77 @@ def test_blank_investigation_fields_are_rejected(database_path: Path) -> None:
     assert response.status_code == 422
 
 
+def test_case_metadata_updates_without_mutating_persisted_graph(database_path: Path) -> None:
+    with make_dns_client(database_path) as client:
+        created = client.post(
+            "/investigations", json={"name": "Investigation: example.com", "target": "example.com"}
+        ).json()
+        investigation_id = created["id"]
+        client.post(
+            f"/investigations/{investigation_id}/transforms/dns", json={"domain": "example.com"}
+        )
+        before = client.get(f"/investigations/{investigation_id}").json()
+        read_timestamp = before["investigation"]["updated_at"]
+
+        assert client.get(f"/investigations/{investigation_id}").json()["investigation"]["updated_at"] == read_timestamp
+        renamed = client.patch(
+            f"/investigations/{investigation_id}",
+            json={
+                "name": "Example.com Infrastructure Training",
+                "description": "Training case used to validate SpecterLoom infrastructure discovery and pivot workflows.",
+                "status": "ARCHIVED",
+            },
+        )
+        after = client.get(f"/investigations/{investigation_id}").json()
+
+    assert renamed.status_code == 200
+    assert renamed.json()["id"] == investigation_id
+    assert renamed.json()["updated_at"] != read_timestamp
+    assert after["investigation"]["name"] == "Example.com Infrastructure Training"
+    assert after["investigation"]["description"].startswith("Training case")
+    assert after["investigation"]["status"] == "ARCHIVED"
+    assert after["entities"] == before["entities"]
+    assert after["relationships"] == before["relationships"]
+    assert after["evidence"] == before["evidence"]
+
+    with make_client(database_path) as reopened_client:
+        reopened = reopened_client.patch(
+            f"/investigations/{investigation_id}", json={"status": "OPEN"}
+        )
+        persisted = reopened_client.get(f"/investigations/{investigation_id}").json()
+
+    assert reopened.status_code == 200
+    assert persisted["investigation"]["description"] == after["investigation"]["description"]
+    assert persisted["investigation"]["status"] == "OPEN"
+    assert persisted["entities"] == before["entities"]
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_status"),
+    [
+        ({"name": "   "}, 422),
+        ({"status": "DELETED"}, 422),
+        ({"target": "changed.example"}, 422),
+        ({}, 422),
+    ],
+)
+def test_case_metadata_update_rejects_invalid_or_unsupported_fields(
+    database_path: Path, payload: dict[str, str], expected_status: int
+) -> None:
+    with make_client(database_path) as client:
+        investigation_id = client.post(
+            "/investigations", json={"name": "Case", "target": "example.org"}
+        ).json()["id"]
+        response = client.patch(f"/investigations/{investigation_id}", json=payload)
+    assert response.status_code == expected_status
+
+
+def test_case_metadata_update_returns_not_found(database_path: Path) -> None:
+    with make_client(database_path) as client:
+        response = client.patch("/investigations/999", json={"name": "Missing"})
+    assert response.status_code == 404
+
+
 class FakeAnswer(list):
     @property
     def rrset(self):

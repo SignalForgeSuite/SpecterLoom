@@ -25,9 +25,10 @@ export function InvestigationHistory({ investigations, loading, openingId, error
                 <li key={investigation.id}>
                   <button type="button" disabled={openingId !== null} onClick={() => onSelect(investigation)}>
                     <strong>{investigation.name}</strong>
-                    <span><b>TARGET</b> {investigation.target}</span>
+                    <span><b>PRIMARY TARGET</b> {investigation.target}</span>
                     <span><b>STATUS</b> {investigation.status}</span>
-                    <time dateTime={investigation.created_at}>{formatLocalDateTime(investigation.created_at)}</time>
+                    <time dateTime={investigation.updated_at}>Updated {formatLocalDateTime(investigation.updated_at)}</time>
+                    <span>Case {investigation.id}</span>
                     {openingId === investigation.id && <em>OPENING...</em>}
                   </button>
                 </li>

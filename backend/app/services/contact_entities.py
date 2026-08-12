@@ -12,7 +12,7 @@ from phonenumbers import PhoneNumberType
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Entity, EntityType, Evidence, EvidenceClass, Investigation, Relationship
+from ..models import Entity, EntityType, Evidence, EvidenceClass, Investigation, Relationship, utc_now
 from .dns_adapter import normalize_domain
 
 EMAIL_LOCAL = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$")
@@ -120,6 +120,7 @@ def ingest_contact(session: Session, investigation: Investigation, data) -> tupl
     session.flush()
     if evidence not in entity.evidence:
         entity.evidence.append(evidence)
+    investigation.updated_at = utc_now()
     session.commit()
     session.refresh(entity); session.refresh(evidence)
     return entity, evidence, reused
@@ -147,5 +148,6 @@ def extract_email_domain(session: Session, investigation: Investigation, email: 
     for supporting_evidence in [*email.evidence, evidence]:
         if supporting_evidence not in relationship.evidence:
             relationship.evidence.append(supporting_evidence)
+    investigation.updated_at = utc_now()
     session.commit()
     return domain, relationship, evidence

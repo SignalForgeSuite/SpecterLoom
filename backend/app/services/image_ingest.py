@@ -181,6 +181,7 @@ def ingest_image(session: Session, investigation: models.Investigation, stream: 
         if reference:
             source = _entity(session, investigation.id, models.EntityType.SOURCE, reference, {"source_name": provenance_name, "reference": reference})
             relationships.append(_relationship(session, investigation.id, entity, source, "OBSERVED_AT", existing))
+        investigation.updated_at = models.utc_now()
         session.commit(); session.refresh(entity); session.refresh(existing)
         return entity, existing, relationships, facts, reused
     except Exception:
