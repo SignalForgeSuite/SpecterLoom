@@ -189,9 +189,9 @@ function Dashboard() {
       <div className="workspace-grid grid gap-2 lg:grid-cols-[116px_minmax(0,1fr)_280px] xl:grid-cols-[190px_minmax(0,1fr)_400px]">
         <NavigationRail onOpenHistory={() => { void openHistory() }} />
         {graphView === '2D' ? (
-          <GraphWorkspace result={result} status={transformStatus} onSelectEntity={setSelectedEntity} view={graphView} onChangeView={setGraphView} />
+          <GraphWorkspace result={result} status={transformStatus} selectedEntity={selectedEntity} onSelectEntity={setSelectedEntity} view={graphView} onChangeView={setGraphView} />
         ) : (
-          <GraphWorkspace3D result={result} status={transformStatus} onSelectEntity={setSelectedEntity} view={graphView} onChangeView={setGraphView} />
+          <GraphWorkspace3D result={result} status={transformStatus} selectedEntity={selectedEntity} onSelectEntity={setSelectedEntity} view={graphView} onChangeView={setGraphView} />
         )}
         <NodeInspector selectedEntity={selectedEntity} result={result} transformStatus={transformStatus} transformError={error} onRunTransform={(transformId) => { void runEntityTransform(transformId) }} />
       </div>
