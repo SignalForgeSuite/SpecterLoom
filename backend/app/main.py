@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
 from . import models
-from .api import contacts, ct, dns, geocode, health, images, investigations, manual_entities, rdap
+from .api import auth, contacts, ct, dns, geocode, health, images, investigations, manual_entities, rdap
 from .config import settings
 from .database import Base, engine
 
@@ -36,9 +36,10 @@ def create_app(*, initialize_database: bool = True) -> FastAPI:
         CORSMiddleware,
         allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
         allow_methods=["GET", "POST", "PATCH"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "Authorization"],
     )
     application.include_router(health.router)
+    application.include_router(auth.router)
     application.include_router(investigations.router)
     application.include_router(images.router)
     application.include_router(contacts.router)
