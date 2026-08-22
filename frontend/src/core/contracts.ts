@@ -2,6 +2,7 @@ export type ModuleId = 'home' | 'investigation' | 'monitor' | 'sources' | 'alert
 export type SystemState = 'ONLINE' | 'DEGRADED' | 'OFFLINE'
 export type FeedHealthState = 'HEALTHY' | 'DEGRADED' | 'OFFLINE' | 'UNKNOWN'
 export type FreshnessState = 'LIVE' | 'RECENT' | 'STALE' | 'UNKNOWN' | 'OFFLINE_CACHE'
+export type CacheState = 'CURRENT' | 'AVAILABLE' | 'EMPTY'
 export type VerificationState = 'UNVERIFIED' | 'SOURCE_REPORTED' | 'CORROBORATED' | 'VERIFIED' | 'DISPUTED'
 
 /** Mirrors backend EventObservationInput plus the identity assigned by persistence. */
@@ -31,6 +32,10 @@ export interface EventObservation {
   evidence_hash: string | null
   tags: string[]
   case_links: number[]
+  cached_at: string | null
+  last_successful_refresh: string | null
+  source_health_at_cache: FeedHealthState
+  cache_state: CacheState
 }
 
 export interface ObservationHandoffRequest {

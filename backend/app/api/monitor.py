@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..adapters.usgs_earthquake import USGSEarthquakeAdapter, USGS_FEED_URL
 from ..api.auth import current_user
 from ..database import get_db
-from ..models import FeedHealth, FeedHealthState, User
+from ..models import CacheState, FeedHealth, FeedHealthState, SystemState, User
 from ..services.usgs_earthquakes import list_observations, refresh_usgs
 
 router = APIRouter(tags=["monitor"], dependencies=[Depends(current_user)])
@@ -35,6 +35,13 @@ class ObservationRead(BaseModel):
     first_observed: datetime; last_observed: datetime; source_id: str; source_record_id: str; source_reference: str | None
     confidence: float | None; verification_state: str; freshness_state: str; severity: str | None; status: str | None
     properties: dict[str, Any]; raw_evidence_ref: str | None; evidence_hash: str | None; tags: list[str]; case_links: list[int]
+    cached_at: datetime | None; last_successful_refresh: datetime | None
+    source_health_at_cache: FeedHealthState; cache_state: CacheState
+
+
+class MonitorStatusRead(BaseModel):
+    system_state: SystemState; configured_sources: int; healthy: int; degraded: int; offline: int
+    cached_observations: int; cache_state: CacheState; last_success_at: datetime | None
 
 
 def _source() -> SourceRead:
@@ -62,6 +69,8 @@ def _observation(record: Any) -> ObservationRead:
         freshness_state=record.freshness_state.value, severity=record.severity, status=record.status,
         properties=_json(record.properties, {}), raw_evidence_ref=record.raw_evidence_ref, evidence_hash=record.evidence_hash,
         tags=_json(record.tags, []), case_links=_json(record.case_links, []),
+        cached_at=record.cached_at, last_successful_refresh=record.last_successful_refresh,
+        source_health_at_cache=record.source_health_at_cache, cache_state=record.cache_state,
     )
 
 
@@ -78,6 +87,22 @@ def source_health(source_id: str, session: Session = Depends(get_db), _user: Use
 @router.get("/monitor/observations", response_model=list[ObservationRead])
 def observations(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> list[ObservationRead]:
     return [_observation(record) for record in list_observations(session)]
+
+
+@router.get("/monitor/status", response_model=MonitorStatusRead)
+def monitor_status(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> MonitorStatusRead:
+    health = session.get(FeedHealth, USGSEarthquakeAdapter.metadata.id)
+    observations = list_observations(session)
+    status = health.status if health else FeedHealthState.UNKNOWN
+    # A first transient source failure is degraded; OFFLINE requires the deterministic 3-failure threshold.
+    system = SystemState.ONLINE if status == FeedHealthState.HEALTHY else SystemState.OFFLINE if status == FeedHealthState.OFFLINE else SystemState.DEGRADED
+    cache_state = CacheState.EMPTY if not observations else CacheState.CURRENT if status == FeedHealthState.HEALTHY else CacheState.AVAILABLE
+    return MonitorStatusRead(
+        system_state=system, configured_sources=1, healthy=int(status == FeedHealthState.HEALTHY),
+        degraded=int(status in {FeedHealthState.DEGRADED, FeedHealthState.UNKNOWN}), offline=int(status == FeedHealthState.OFFLINE),
+        cached_observations=len(observations), cache_state=cache_state,
+        last_success_at=health.last_success_at if health else None,
+    )
 
 
 @router.post("/sources/usgs-earthquake/refresh")

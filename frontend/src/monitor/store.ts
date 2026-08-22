@@ -1,6 +1,6 @@
 import type { EventObservation, FeedHealthState, FreshnessState, SystemState } from '../core/contracts'
 
-export type MonitorTimeRange = '1H' | '6H' | '24H' | '7D'
+export type MonitorTimeRange = '1H' | '6H' | '24H' | '7D' | 'ALL'
 export interface MonitorFilters { region: string; source: string; confidence: 'ALL' | 'KNOWN' | 'UNKNOWN'; freshness: 'ALL' | FreshnessState; timeRange: MonitorTimeRange; minimumMagnitude: 'ALL' | '2.5' | '4.0' | '5.0' }
 export interface MonitorState {
   observations: EventObservation[]
@@ -8,7 +8,7 @@ export interface MonitorState {
   enabledLayers: ReadonlySet<string>
   filters: MonitorFilters
   pinnedObservations: ReadonlySet<string>
-  feedHealthSummary: { configuredSources: number; state: FeedHealthState; healthy: number; degraded: number; offline: number; error: string | null }
+  feedHealthSummary: { configuredSources: number; state: FeedHealthState; healthy: number; degraded: number; offline: number; error: string | null; lastAttemptAt: string | null; lastSuccessAt: string | null; consecutiveFailures: number; cachedObservations: number; cacheState: 'CURRENT' | 'AVAILABLE' | 'EMPTY' }
   systemState: SystemState
 }
 export type MonitorAction =
@@ -18,19 +18,19 @@ export type MonitorAction =
   | { type: 'TOGGLE_LAYER'; id: string }
   | { type: 'SET_LAYER_ENABLED'; id: string }
   | { type: 'TOGGLE_PIN'; id: string }
-  | { type: 'SET_HEALTH'; configuredSources: number; state: FeedHealthState; error?: string | null }
+  | { type: 'SET_HEALTH'; configuredSources: number; state: FeedHealthState; systemState?: SystemState; error?: string | null; lastAttemptAt?: string | null; lastSuccessAt?: string | null; consecutiveFailures?: number; cachedObservations?: number; cacheState?: 'CURRENT' | 'AVAILABLE' | 'EMPTY' }
 
 export const initialMonitorState: MonitorState = {
   observations: [], selectedObservationId: null, enabledLayers: new Set(),
   filters: { region: 'ALL', source: 'ALL', confidence: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL' },
-  pinnedObservations: new Set(), feedHealthSummary: { configuredSources: 0, state: 'UNKNOWN', healthy: 0, degraded: 0, offline: 0, error: null }, systemState: 'ONLINE',
+  pinnedObservations: new Set(), feedHealthSummary: { configuredSources: 0, state: 'UNKNOWN', healthy: 0, degraded: 0, offline: 0, error: null, lastAttemptAt: null, lastSuccessAt: null, consecutiveFailures: 0, cachedObservations: 0, cacheState: 'EMPTY' }, systemState: 'DEGRADED',
 }
 
 export function monitorReducer(state: MonitorState, action: MonitorAction): MonitorState {
   if (action.type === 'SET_FILTER') return { ...state, filters: { ...state.filters, [action.key]: action.value } as MonitorFilters }
   if (action.type === 'SELECT') return { ...state, selectedObservationId: action.id }
   if (action.type === 'SET_OBSERVATIONS') return { ...state, observations: action.observations, selectedObservationId: action.observations.some((item) => item.id === state.selectedObservationId) ? state.selectedObservationId : null }
-  if (action.type === 'SET_HEALTH') return { ...state, feedHealthSummary: { configuredSources: action.configuredSources, state: action.state, healthy: action.state === 'HEALTHY' ? 1 : 0, degraded: action.state === 'DEGRADED' ? 1 : 0, offline: action.state === 'OFFLINE' ? 1 : 0, error: action.error ?? null } }
+  if (action.type === 'SET_HEALTH') return { ...state, systemState: action.systemState ?? state.systemState, feedHealthSummary: { configuredSources: action.configuredSources, state: action.state, healthy: action.state === 'HEALTHY' ? 1 : 0, degraded: action.state === 'DEGRADED' || action.state === 'UNKNOWN' ? 1 : 0, offline: action.state === 'OFFLINE' ? 1 : 0, error: action.error ?? null, lastAttemptAt: action.lastAttemptAt ?? null, lastSuccessAt: action.lastSuccessAt ?? null, consecutiveFailures: action.consecutiveFailures ?? 0, cachedObservations: action.cachedObservations ?? state.observations.length, cacheState: action.cacheState ?? (state.observations.length ? 'AVAILABLE' : 'EMPTY') } }
   if (action.type === 'SET_LAYER_ENABLED') return { ...state, enabledLayers: new Set([...state.enabledLayers, action.id]) }
   const key = action.type === 'TOGGLE_LAYER' ? 'enabledLayers' : 'pinnedObservations'
   const values = new Set(state[key]); values.has(action.id) ? values.delete(action.id) : values.add(action.id)
@@ -38,7 +38,7 @@ export function monitorReducer(state: MonitorState, action: MonitorAction): Moni
 }
 
 export function filteredObservations(state: MonitorState, now = Date.now()): EventObservation[] {
-  const rangeHours = { '1H': 1, '6H': 6, '24H': 24, '7D': 168 }[state.filters.timeRange]
+  const rangeHours = { '1H': 1, '6H': 6, '24H': 24, '7D': 168, 'ALL': Infinity }[state.filters.timeRange]
   return state.observations.filter((item) => {
     if (!state.enabledLayers.has('earthquakes') || item.event_type !== 'EARTHQUAKE') return false
     if (state.filters.source !== 'ALL' && item.source_id !== state.filters.source) return false

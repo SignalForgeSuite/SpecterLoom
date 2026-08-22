@@ -8,16 +8,8 @@ from sqlalchemy.orm import Session
 
 from ..adapters.usgs_earthquake import USGSEarthquakeAdapter
 from ..domain import EventObservationInput
-from ..models import EventObservation, FeedHealth, FeedHealthState, FreshnessState, utc_now
-
-
-def freshness_for(observed_at: datetime, *, now: datetime | None = None) -> FreshnessState:
-    current = now or utc_now()
-    timestamp = observed_at if observed_at.tzinfo else observed_at.replace(tzinfo=timezone.utc)
-    age = current - timestamp
-    if age <= timedelta(minutes=15): return FreshnessState.LIVE
-    if age <= timedelta(hours=24): return FreshnessState.RECENT
-    return FreshnessState.STALE
+from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, utc_now
+from .freshness import evaluate_freshness
 
 
 def _health(session: Session) -> FeedHealth:
@@ -34,6 +26,8 @@ def record_failure(session: Session, error: Exception) -> FeedHealth:
     health.consecutive_failures = (health.consecutive_failures or 0) + 1
     health.status = FeedHealthState.OFFLINE if health.consecutive_failures >= 3 else FeedHealthState.DEGRADED
     health.last_error = str(error)[:500]
+    for record in session.scalars(select(EventObservation).where(EventObservation.source_id == health.source_id)):
+        record.cache_state = CacheState.AVAILABLE
     session.commit(); session.refresh(health)
     return health
 
@@ -76,6 +70,9 @@ async def refresh_usgs(session: Session, adapter: USGSEarthquakeAdapter | None =
         health = _health(session); now = utc_now()
         health.status = FeedHealthState.HEALTHY; health.last_attempt_at = now; health.last_success_at = now
         health.consecutive_failures = 0; health.last_error = None
+        for record in session.scalars(select(EventObservation).where(EventObservation.source_id == health.source_id)):
+            record.cached_at = now; record.last_successful_refresh = now
+            record.source_health_at_cache = FeedHealthState.HEALTHY; record.cache_state = CacheState.CURRENT
         session.commit(); session.refresh(health)
         return created, updated, health
     except Exception as exc:
@@ -86,6 +83,25 @@ async def refresh_usgs(session: Session, adapter: USGSEarthquakeAdapter | None =
 
 def list_observations(session: Session) -> list[EventObservation]:
     records = list(session.scalars(select(EventObservation).order_by(EventObservation.observed_at.desc())))
+    health_by_source = {item.source_id: item for item in session.scalars(select(FeedHealth))}
+    now = utc_now()
     for record in records:
-        record.freshness_state = freshness_for(record.observed_at)
+        health = health_by_source.get(record.source_id)
+        record.freshness_state = evaluate_freshness(
+            observed_at=record.observed_at, source_updated_at=record.source_updated_at,
+            retrieved_at=record.retrieved_at, now=now,
+            source_health=health.status if health else FeedHealthState.UNKNOWN,
+        )
     return records
+
+
+def cleanup_observations(session: Session, *, older_than: datetime) -> int:
+    """Retention hook: remove transient cache only; case-linked evidence is protected."""
+    candidates = session.scalars(select(EventObservation).where(EventObservation.observed_at < older_than)).all()
+    removed = 0
+    for record in candidates:
+        if json.loads(record.case_links or "[]"):
+            continue
+        session.delete(record); removed += 1
+    session.commit()
+    return removed
