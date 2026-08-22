@@ -5,6 +5,8 @@ const authHeaders = (): Record<string, string> => accessToken ? { Authorization:
 export type UserRole = 'OPERATOR' | 'RESEARCHER' | 'MANAGER' | 'ADMIN'
 export interface AuthUser { id: number; username: string; display_name: string; role: UserRole; is_active: boolean; last_login_at: string | null }
 export interface LoginResult { access_token: string; token_type: 'bearer'; expires_at: string; user: AuthUser }
+export interface MonitorSource { id: string; name: string; source_type: string; geography: string; requires_credentials: boolean; supports_history: boolean; supports_live: boolean; supports_offline_cache: boolean; license: string; attribution: string; feed_url: string }
+export interface FeedHealth { source_id: string; status: import('./core/contracts').FeedHealthState; last_attempt_at: string | null; last_success_at: string | null; last_failure_at: string | null; consecutive_failures: number; last_error: string | null }
 
 export type TransformStatus = 'READY' | 'RUNNING' | 'SUCCESS' | 'ERROR'
 
@@ -82,6 +84,10 @@ export async function listInvestigations(): Promise<Investigation[]> {
 
 export async function login(username: string, password: string): Promise<LoginResult> { return post('/auth/login', { username, password }) }
 export async function currentUser(): Promise<AuthUser> { return get('/auth/me') }
+export async function listMonitorSources(): Promise<MonitorSource[]> { return get('/sources') }
+export async function listMonitorObservations(): Promise<import('./core/contracts').EventObservation[]> { return get('/monitor/observations') }
+export async function getSourceHealth(id = 'usgs-earthquake'): Promise<FeedHealth> { return get(`/sources/${encodeURIComponent(id)}/health`) }
+export async function refreshUsgsEarthquakes(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/usgs-earthquake/refresh', {}) }
 export async function logout(): Promise<void> {
   try { await fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST', headers: authHeaders() }) } finally { setAccessToken(null) }
 }
