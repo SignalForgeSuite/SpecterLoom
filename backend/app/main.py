@@ -24,6 +24,17 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     if "description" not in {column["name"] for column in inspect(engine).get_columns("investigations")}:
         with engine.begin() as connection:
             connection.execute(text("ALTER TABLE investigations ADD COLUMN description TEXT"))
+    observation_columns = {column["name"] for column in inspect(engine).get_columns("event_observations")}
+    cache_columns = {
+        "cached_at": "DATETIME",
+        "last_successful_refresh": "DATETIME",
+        "source_health_at_cache": "VARCHAR(16) NOT NULL DEFAULT 'UNKNOWN'",
+        "cache_state": "VARCHAR(16) NOT NULL DEFAULT 'CURRENT'",
+    }
+    with engine.begin() as connection:
+        for name, definition in cache_columns.items():
+            if name not in observation_columns:
+                connection.execute(text(f"ALTER TABLE event_observations ADD COLUMN {name} {definition}"))
     yield
 
 

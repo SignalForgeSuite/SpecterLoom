@@ -376,3 +376,12 @@ button, input { font: inherit; }
 .map-attribution { position: absolute; z-index: 5; right: 4px; bottom: 4px; padding: 2px 5px; background: rgba(255,255,255,.85); color: #17404c; font: 9px sans-serif; text-decoration: none; }
 .map-source-warning { position: absolute; z-index: 3; top: 10px; left: 50%; transform: translateX(-50%); padding: 5px 9px; border: 1px solid rgba(251,191,36,.35); background: rgba(20,14,2,.88); color: #fcd34d; font: 9px 'IBM Plex Mono',monospace; }
 .map-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; padding: 24px; color: #64748b; text-align: center; font: 11px 'IBM Plex Mono',monospace; }.map-empty strong { color: #94a3b8; letter-spacing: .08em; }
+
+.offline-banner { grid-column: 1/-1; display:flex; justify-content:center; gap:1rem; align-items:center; padding:.8rem 1rem; border:2px solid #f59e0b; background:#431407; color:#fef3c7; letter-spacing:.08em; }
+.offline-banner b { font-size:1rem; }
+.cached-observation { padding:.35rem .55rem; border:1px dashed #f59e0b; color:#fbbf24; }
+.observation-marker.cached-marker { border:2px dashed #fbbf24 !important; filter:saturate(.45); }
+.source-status-card { max-width:760px; margin:2rem; padding:1.5rem; border:1px solid #334155; background:#0b111b; }
+.source-status-card dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.source-status-card dt { color:#94a3b8; font-size:.7rem; letter-spacing:.12em; }
+.source-status-card dd { margin:.25rem 0; font-weight:700; }

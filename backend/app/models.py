@@ -76,6 +76,12 @@ class FreshnessState(str, Enum):
     OFFLINE_CACHE = "OFFLINE_CACHE"
 
 
+class CacheState(str, Enum):
+    CURRENT = "CURRENT"
+    AVAILABLE = "AVAILABLE"
+    EMPTY = "EMPTY"
+
+
 class VerificationState(str, Enum):
     UNVERIFIED = "UNVERIFIED"
     SOURCE_REPORTED = "SOURCE_REPORTED"
@@ -137,6 +143,10 @@ class EventObservation(Base):
     evidence_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
     tags: Mapped[str] = mapped_column(Text, default="[]")
     case_links: Mapped[str] = mapped_column(Text, default="[]")
+    cached_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    last_successful_refresh: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_health_at_cache: Mapped[FeedHealthState] = mapped_column(SqlEnum(FeedHealthState, native_enum=False), default=FeedHealthState.UNKNOWN)
+    cache_state: Mapped[CacheState] = mapped_column(SqlEnum(CacheState, native_enum=False), default=CacheState.CURRENT)
 
 
 class FeedHealth(Base):
