@@ -25,3 +25,18 @@ are optional provenance fields. Uploads are limited to **25 MB**, and only conte
 and WEBP files are accepted. The service preserves original bytes, calculates the canonical file SHA-256
 and a pHash, extracts explicit EXIF facts, and creates `CAPTURED_AT` and `OBSERVED_AT` graph edges only
 when GPS or source provenance is actually supplied. Similar pHashes never imply identity or derivation.
+
+## Local system access
+
+Create the first backend-controlled local administrator without putting a secret in source control:
+
+```bash
+cd backend
+SPECTERLOOM_BOOTSTRAP_PASSWORD='use-a-unique-long-password' python -m app.bootstrap_user
+```
+
+The command refuses to overwrite an existing username. Passwords use salted PBKDF2-SHA256
+(600,000 iterations). Login returns a random, 12-hour opaque bearer token; only its SHA-256
+digest is stored in SQLite, and the browser keeps the token in session storage. Use **LOCK**
+to revoke the current session. TLS termination and stricter investigation-route authorization are
+still required before trusted-LAN deployment; the supported baseline remains localhost.

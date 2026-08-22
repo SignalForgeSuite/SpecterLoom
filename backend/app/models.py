@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from enum import Enum
 
-from sqlalchemy import DateTime, Enum as SqlEnum, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Enum as SqlEnum, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -46,6 +46,108 @@ class EvidenceClass(str, Enum):
     INFERENCE = "INFERENCE"
     ASSUMPTION = "ASSUMPTION"
     UNKNOWN = "UNKNOWN"
+
+
+class UserRole(str, Enum):
+    OPERATOR = "OPERATOR"
+    RESEARCHER = "RESEARCHER"
+    MANAGER = "MANAGER"
+    ADMIN = "ADMIN"
+
+
+class SystemState(str, Enum):
+    ONLINE = "ONLINE"
+    DEGRADED = "DEGRADED"
+    OFFLINE = "OFFLINE"
+
+
+class FeedHealthState(str, Enum):
+    HEALTHY = "HEALTHY"
+    DEGRADED = "DEGRADED"
+    OFFLINE = "OFFLINE"
+    UNKNOWN = "UNKNOWN"
+
+
+class FreshnessState(str, Enum):
+    LIVE = "LIVE"
+    RECENT = "RECENT"
+    STALE = "STALE"
+    UNKNOWN = "UNKNOWN"
+    OFFLINE_CACHE = "OFFLINE_CACHE"
+
+
+class VerificationState(str, Enum):
+    UNVERIFIED = "UNVERIFIED"
+    SOURCE_REPORTED = "SOURCE_REPORTED"
+    CORROBORATED = "CORROBORATED"
+    VERIFIED = "VERIFIED"
+    DISPUTED = "DISPUTED"
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    display_name: Mapped[str] = mapped_column(String(255))
+    password_hash: Mapped[str] = mapped_column(Text)
+    role: Mapped[UserRole] = mapped_column(SqlEnum(UserRole, native_enum=False))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    preferences: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EventObservation(Base):
+    """Normalized, provenance-preserving input shared by future modules."""
+    __tablename__ = "event_observations"
+    __table_args__ = (UniqueConstraint("source_id", "source_record_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_type: Mapped[str] = mapped_column(String(128))
+    entity_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    label: Mapped[str] = mapped_column(String(512))
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    geometry: Mapped[str | None] = mapped_column(Text, nullable=True)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    first_observed: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_observed: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    source_id: Mapped[str] = mapped_column(String(255))
+    source_record_id: Mapped[str] = mapped_column(String(512))
+    source_reference: Mapped[str | None] = mapped_column(Text, nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    verification_state: Mapped[VerificationState] = mapped_column(SqlEnum(VerificationState, native_enum=False), default=VerificationState.UNVERIFIED)
+    freshness_state: Mapped[FreshnessState] = mapped_column(SqlEnum(FreshnessState, native_enum=False), default=FreshnessState.UNKNOWN)
+    severity: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    properties: Mapped[str] = mapped_column(Text, default="{}")
+    raw_evidence_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evidence_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    tags: Mapped[str] = mapped_column(Text, default="[]")
+    case_links: Mapped[str] = mapped_column(Text, default="[]")
+
+
+class FeedHealth(Base):
+    __tablename__ = "feed_health"
+    source_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    status: Mapped[FeedHealthState] = mapped_column(SqlEnum(FeedHealthState, native_enum=False), default=FeedHealthState.UNKNOWN)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_failure_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class Investigation(Base):

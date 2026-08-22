@@ -11,6 +11,7 @@ import { InvestigationHistory } from './components/InvestigationHistory'
 import { NavigationRail } from './components/NavigationRail'
 import { NodeInspector } from './components/NodeInspector'
 import { MapWorkspace, type WorkspaceView } from './components/MapWorkspace'
+import { ApplicationShell } from './components/ApplicationShell'
 import { executeEntityTransform } from './transforms/workflow'
 import type { TransformId } from './transforms/registry'
 
@@ -48,7 +49,7 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
   }
 }
 
-function Dashboard() {
+function InvestigationWorkspace() {
   const [graphView, setGraphView] = useState<WorkspaceView>('2D')
   const [transformStatus, setTransformStatus] = useState<TransformStatus>('READY')
   const [result, setResult] = useState<TransformResult | null>(null)
@@ -238,7 +239,7 @@ function Dashboard() {
 export default function App() {
   return (
     <AppErrorBoundary>
-      <Dashboard />
+      <ApplicationShell investigation={<InvestigationWorkspace />} />
     </AppErrorBoundary>
   )
 }

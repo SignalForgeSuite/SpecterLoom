@@ -1,4 +1,10 @@
 export const API_BASE_URL = 'http://127.0.0.1:8000'
+let accessToken: string | null = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem('specterloom.session')
+export function setAccessToken(token: string | null) { accessToken = token; if (typeof sessionStorage !== 'undefined') { if (token) sessionStorage.setItem('specterloom.session', token); else sessionStorage.removeItem('specterloom.session') } }
+const authHeaders = (): Record<string, string> => accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
+export type UserRole = 'OPERATOR' | 'RESEARCHER' | 'MANAGER' | 'ADMIN'
+export interface AuthUser { id: number; username: string; display_name: string; role: UserRole; is_active: boolean; last_login_at: string | null }
+export interface LoginResult { access_token: string; token_type: 'bearer'; expires_at: string; user: AuthUser }
 
 export type TransformStatus = 'READY' | 'RUNNING' | 'SUCCESS' | 'ERROR'
 
@@ -23,7 +29,7 @@ class ApiError extends Error {
 async function post<T>(path: string, body: unknown): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    response = await fetch(`${API_BASE_URL}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) })
   } catch { throw new ApiError('Backend unavailable') }
   if (!response.ok) {
     let detail = ''
@@ -38,7 +44,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 
 async function get<T>(path: string): Promise<T> {
   let response: Response
-  try { response = await fetch(`${API_BASE_URL}${path}`) }
+  try { response = await fetch(`${API_BASE_URL}${path}`, { headers: authHeaders() }) }
   catch { throw new ApiError('Backend unavailable') }
   if (!response.ok) {
     let detail = ''
@@ -53,7 +59,7 @@ async function get<T>(path: string): Promise<T> {
 
 async function patch<T>(path: string, body: unknown): Promise<T> {
   let response: Response
-  try { response = await fetch(`${API_BASE_URL}${path}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }
+  try { response = await fetch(`${API_BASE_URL}${path}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) }) }
   catch { throw new ApiError('Backend unavailable') }
   if (!response.ok) {
     let detail = ''
@@ -72,6 +78,12 @@ export async function listInvestigations(): Promise<Investigation[]> {
     if (error instanceof ApiError && error.message !== 'Backend unavailable') throw new Error(`Investigation history failed: ${error.message}`)
     throw error
   }
+}
+
+export async function login(username: string, password: string): Promise<LoginResult> { return post('/auth/login', { username, password }) }
+export async function currentUser(): Promise<AuthUser> { return get('/auth/me') }
+export async function logout(): Promise<void> {
+  try { await fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST', headers: authHeaders() }) } finally { setAccessToken(null) }
 }
 
 export async function getInvestigation(id: number): Promise<InvestigationDetail> {
@@ -161,7 +173,7 @@ export async function uploadInvestigationImage(id: number, input: ImageUploadInp
   if (input.source_reference?.trim()) form.append('source_reference', input.source_reference.trim())
   if (input.notes?.trim()) form.append('notes', input.notes.trim())
   let response: Response
-  try { response = await fetch(`${API_BASE_URL}/investigations/${id}/images`, { method: 'POST', body: form }) }
+  try { response = await fetch(`${API_BASE_URL}/investigations/${id}/images`, { method: 'POST', headers: authHeaders(), body: form }) }
   catch { throw new ApiError('Backend unavailable') }
   if (!response.ok) {
     let detail = `Image upload failed (${response.status})`
