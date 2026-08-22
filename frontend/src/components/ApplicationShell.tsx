@@ -1,17 +1,19 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { currentUser, listInvestigations, login, logout, setAccessToken, type AuthUser, type Investigation } from '../api'
 import type { ModuleId } from '../core/contracts'
+import { MonitorWorkspace } from '../monitor/MonitorWorkspace'
 
 const modules: Array<{ id: Exclude<ModuleId, 'home' | 'settings'>; title: string; status: string; empty: string }> = [
   { id: 'investigation', title: 'INVESTIGATION', status: 'OPERATIONAL', empty: '' },
-  { id: 'monitor', title: 'GLOBAL / FIELD MONITOR', status: 'NO SOURCES ENABLED', empty: 'No live sources configured.' },
+  { id: 'monitor', title: 'GLOBAL / FIELD MONITOR', status: 'FOUNDATION READY', empty: 'Feeds: no sources.' },
   { id: 'sources', title: 'SOURCES / ADAPTERS', status: 'NOT CONFIGURED', empty: 'No external source adapters configured.' },
   { id: 'alerts', title: 'ALERTS', status: 'NOT CONFIGURED', empty: 'No alert rules configured.' },
   { id: 'field', title: 'FIELD / SENSORS', status: 'NOT CONFIGURED', empty: 'No authorized field sensors configured.' },
   { id: 'research', title: 'RESEARCH / EVIDENCE TASKS', status: 'FOUNDATION READY', empty: 'Research task module foundation.' },
 ]
 
-function routeModule(): ModuleId { const value = location.pathname.split('/')[2] as ModuleId; return ['investigation','monitor','sources','alerts','field','research','settings'].includes(value) ? value : 'home' }
+export function moduleFromPath(pathname: string): ModuleId { const parts = pathname.split('/').filter(Boolean); const value = (parts[0] === 'modules' ? parts[1] : parts[0]) as ModuleId; return ['investigation','monitor','sources','alerts','field','research','settings'].includes(value) ? value : 'home' }
+function routeModule(): ModuleId { return moduleFromPath(location.pathname) }
 
 function Login({ onAuthenticated }: { onAuthenticated: (user: AuthUser) => void }) {
   const [username, setUsername] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false)
@@ -29,9 +31,9 @@ export function ApplicationShell({ investigation }: { investigation: ReactNode }
   useEffect(() => { currentUser().then(setUser).catch(() => setAccessToken(null)).finally(() => setChecking(false)) }, [])
   useEffect(() => { if (user) listInvestigations().then(setInvestigations).catch(() => setInvestigations([])) }, [user])
   useEffect(() => { const handler = () => setActive(routeModule()); addEventListener('popstate', handler); return () => removeEventListener('popstate', handler) }, [])
-  const navigate = (id: ModuleId) => { history.pushState({}, '', id === 'home' ? '/' : `/modules/${id}`); setActive(id) }
+  const navigate = (id: ModuleId) => { history.pushState({}, '', id === 'home' ? '/' : id === 'monitor' ? '/monitor' : `/modules/${id}`); setActive(id) }
   if (checking) return <main className="access-screen"><p className="system-check">VERIFYING LOCAL SESSION</p></main>
   if (!user) return <Login onAuthenticated={setUser} />
   const selected = modules.find((item) => item.id === active)
-  return <main className={`system-shell ${active === 'investigation' ? 'investigation-active' : ''}`}><aside className="global-nav"><button className="brand" onClick={() => navigate('home')}>SL<span>02</span></button>{([['home','HOME'],['investigation','INVESTIGATION'],['monitor','MONITOR'],['sources','SOURCES'],['alerts','ALERTS'],['field','FIELD'],['research','RESEARCH'],['settings','SETTINGS']] as [ModuleId,string][]).map(([id,label]) => <button key={id} className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}>{label}</button>)}<button className="signout" onClick={() => void logout().then(() => setUser(null))}>LOCK</button></aside><div className="shell-main"><header className="context-bar"><span><small>CURRENT MODULE</small>{active === 'home' ? 'MODULE LAUNCHER' : selected?.title ?? 'SETTINGS'}</span><span><small>SYSTEM STATE</small><b className="state-online">ONLINE</b></span><span><small>FEED STATE</small>NO SOURCES</span><span><small>USER / ROLE</small>{user.display_name} · {user.role}</span></header>{active === 'home' ? <Launcher investigations={investigations} navigate={navigate} /> : active === 'investigation' ? <div className="investigation-host">{investigation}</div> : <section className="empty-module"><p className="eyebrow">FOUNDATION WORKSPACE</p><h1>{selected?.title ?? 'SETTINGS'}</h1><p>{selected?.empty ?? 'User and system preference controls are not configured.'}</p><button onClick={() => navigate('home')}>RETURN TO MODULE LAUNCHER</button></section>}</div></main>
+  return <main className={`system-shell ${active === 'investigation' ? 'investigation-active' : ''}`}><aside className="global-nav"><button className="brand" onClick={() => navigate('home')}>SL<span>02</span></button>{([['home','HOME'],['investigation','INVESTIGATION'],['monitor','MONITOR'],['sources','SOURCES'],['alerts','ALERTS'],['field','FIELD'],['research','RESEARCH'],['settings','SETTINGS']] as [ModuleId,string][]).map(([id,label]) => <button key={id} className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}>{label}</button>)}<button className="signout" onClick={() => void logout().then(() => setUser(null))}>LOCK</button></aside><div className="shell-main"><header className="context-bar"><span><small>CURRENT MODULE</small>{active === 'home' ? 'MODULE LAUNCHER' : selected?.title ?? 'SETTINGS'}</span><span><small>SYSTEM STATE</small><b className="state-online">ONLINE</b></span><span><small>FEED STATE</small>NO SOURCES</span><span><small>USER / ROLE</small>{user.display_name} · {user.role}</span></header>{active === 'home' ? <Launcher investigations={investigations} navigate={navigate} /> : active === 'investigation' ? <div className="investigation-host">{investigation}</div> : active === 'monitor' ? <MonitorWorkspace user={user} /> : <section className="empty-module"><p className="eyebrow">FOUNDATION WORKSPACE</p><h1>{selected?.title ?? 'SETTINGS'}</h1><p>{selected?.empty ?? 'User and system preference controls are not configured.'}</p><button onClick={() => navigate('home')}>RETURN TO MODULE LAUNCHER</button></section>}</div></main>
 }
