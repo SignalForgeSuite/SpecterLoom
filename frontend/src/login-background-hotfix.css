@@ -2,16 +2,19 @@
 .access-screen {
   background-image:url("https://www.figma.com/api/mcp/asset/d20f71e2-1481-4dbd-8550-d3ca367102d9.png") !important;
   background-size:cover !important;
-  background-position:center center !important;
+  background-position:47% center !important;
   background-repeat:no-repeat !important;
   background-color:#05080d !important;
 }
 .access-screen > .app-atmosphere[data-variant="login"] { display:none !important; }
 .access-screen::before {
   background:
-    linear-gradient(90deg,rgba(2,5,8,.48) 0%,rgba(2,5,8,.18) 36%,rgba(2,5,8,.08) 62%,rgba(2,5,8,.28) 100%),
-    radial-gradient(ellipse at 54% 43%,rgba(12,31,39,.02) 0%,rgba(2,5,8,.05) 52%,rgba(0,0,0,.24) 100%) !important;
+    linear-gradient(90deg,rgba(2,5,8,.30) 0%,rgba(2,5,8,.10) 34%,rgba(2,5,8,.03) 62%,rgba(2,5,8,.16) 100%),
+    radial-gradient(ellipse at 56% 42%,rgba(130,210,218,.06) 0%,rgba(12,31,39,.015) 42%,rgba(2,5,8,.03) 62%,rgba(0,0,0,.12) 100%) !important;
+  mix-blend-mode:normal;
 }
 .access-screen::after {
-  background:linear-gradient(180deg,rgba(0,0,0,.02),rgba(0,0,0,.08) 68%,rgba(0,0,0,.22)) !important;
+  background:
+    radial-gradient(ellipse at 58% 76%,rgba(160,220,225,.055),transparent 34%),
+    linear-gradient(180deg,rgba(255,255,255,.01),rgba(0,0,0,.03) 68%,rgba(0,0,0,.12)) !important;
 }
