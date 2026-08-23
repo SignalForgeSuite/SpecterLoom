@@ -5,7 +5,7 @@ import { formatLocalDateTime } from '../utils/dateTime'
 interface Props { selectedEntity: Entity | null; result: TransformResult | null; transformStatus: TransformStatus; transformError: string | null; onRunTransform: (transformId: TransformId) => void }
 interface ImageFacts { original_filename?: string; format?: string; mime_type?: string; width?: number; height?: number; byte_size?: number; sha256?: string; perceptual_hash?: string; capture_timestamp?: string; gps?: { latitude?: number; longitude?: number }; exif?: { Make?: string; Model?: string; LensModel?: string; Software?: string } }
 interface ContactFacts { domain?: string; e164?: string | null; region?: string | null; number_type?: string | null; handle?: string }
-interface Provenance { source?: string; reference?: string; observedAt?: string; context?: string }
+interface Provenance { source?: string; reference?: string; observedAt?: string; preservedAt?: string; observationId?: string; adapter?: string; normalizer?: string; context?: string }
 
 function parseJson<T>(value: string | null | undefined): T | null { try { return value ? JSON.parse(value) as T : null } catch { return null } }
 function abbreviatedHash(hash: string): string { return hash.length <= 23 ? hash : `${hash.slice(0, 12)}…${hash.slice(-8)}` }
@@ -15,6 +15,7 @@ function present(value: unknown): value is string | number { return value !== un
 function evidenceMatchesEntity(item: Evidence, entity: Entity): boolean {
   const raw = parseJson<Record<string, unknown>>(item.raw_data)
   if (!raw) return false
+  if (item.transform_name === 'MonitorObservationPreservation') return raw.external_event_id === entity.normalized_value.split(':').at(-1) || raw.source_id === entity.normalized_value
   if (entity.entity_type === 'IMAGE') return item.transform_name === 'ImageIngest' && `sha256:${raw.sha256 ?? ''}` === entity.value
   if (['PERSON', 'EMAIL', 'PHONE', 'USERNAME'].includes(entity.entity_type)) {
     return item.transform_name === 'PublicContactObservation' && (raw.observed_value === entity.value || raw.normalized_value === entity.normalized_value)
@@ -25,7 +26,7 @@ function evidenceMatchesEntity(item: Evidence, entity: Entity): boolean {
 function provenanceFromEvidence(item: Evidence | undefined): Provenance | null {
   if (!item) return null
   const raw = parseJson<Record<string, unknown>>(item.raw_data) ?? {}
-  return { source: String(raw.source_name ?? item.source_name ?? ''), reference: present(raw.source_reference) ? String(raw.source_reference) : undefined, observedAt: present(raw.observed_at ?? raw.ingestion_timestamp) ? String(raw.observed_at ?? raw.ingestion_timestamp) : item.created_at, context: present(raw.source_context) ? String(raw.source_context) : undefined }
+  return { source: String(raw.source_name ?? item.source_name ?? ''), reference: present(raw.source_reference) ? String(raw.source_reference) : undefined, observedAt: present(raw.observed_at ?? raw.ingestion_timestamp) ? String(raw.observed_at ?? raw.ingestion_timestamp) : item.created_at, preservedAt: present(raw.preserved_at) ? String(raw.preserved_at) : item.created_at, observationId: present(raw.external_event_id ?? raw.observation_id) ? String(raw.external_event_id ?? raw.observation_id) : undefined, adapter: present(raw.adapter_origin) ? String(raw.adapter_origin) : undefined, normalizer: present(raw.normalizer_origin) ? String(raw.normalizer_origin) : undefined, context: present(raw.source_context) ? String(raw.source_context) : undefined }
 }
 
 function Rows({ rows }: { rows: Array<[string, unknown]> }) {
@@ -72,7 +73,7 @@ export function NodeInspector({ selectedEntity, result, transformStatus, transfo
             {location && <><h4 className="fact-subheading">LOCATION</h4><Rows rows={[['LATITUDE', location.latitude], ['LONGITUDE', location.longitude]]} /></>}
           </>}
         </section>
-        {selectedEntity && provenance && <section className="registry-section"><div className="registry-title"><span>02</span><h3>Provenance</h3></div><Rows rows={[['SOURCE', provenance.source], ['REFERENCE', provenance.reference], ['OBSERVATION TIMESTAMP', provenance.observedAt ? formatLocalDateTime(provenance.observedAt) : undefined]]} /></section>}
+        {selectedEntity && provenance && <section className="registry-section"><div className="registry-title"><span>02</span><h3>Provenance</h3></div><Rows rows={[['SOURCE', provenance.source], ['REFERENCE', provenance.reference], ['OBSERVATION ID', provenance.observationId], ['SOURCE ADAPTER', provenance.adapter], ['NORMALIZER', provenance.normalizer], ['OBSERVATION TIMESTAMP', provenance.observedAt ? formatLocalDateTime(provenance.observedAt) : undefined], ['PRESERVED TIMESTAMP', provenance.preservedAt ? formatLocalDateTime(provenance.preservedAt) : undefined]]} /></section>}
         <section className="registry-section"><div className="registry-title"><span>03</span><h3>Observation Stream</h3></div>{selectedEntity ? relationships.length ? <ul className="observation-list">{relationships.map((relationship) => <li key={relationship.id}><strong>{relationship.relationship_type}</strong><span><b aria-hidden="true">{relationship.source_entity_id === selectedEntity.id ? '→' : '←'}</b>{otherEntity(relationship)?.value ?? `entity:${relationship.target_entity_id}`}</span></li>)}</ul> : <p>No relationships linked.</p> : <p>No persisted node selected.</p>}</section>
         <section className="registry-section"><div className="registry-title"><span>04</span><h3>Evidence Hashes</h3></div>{selectedEntity ? linkedEvidence.length ? <ul className="hash-list">{linkedEvidence.map((item) => <li key={item.id}><span>SHA-256</span><code title={item.sha256}>{abbreviatedHash(item.sha256)}</code></li>)}</ul> : <p>No evidence linked.</p> : <p>No persisted node selected.</p>}</section>
         <section className="registry-section"><div className="registry-title"><span>05</span><h3>Available Transforms</h3></div>{!selectedEntity ? <p>Select a persisted entity to inspect transforms.</p> : availableTransforms.length === 0 ? <p>No transforms available for this entity type.</p> : <div className="transform-actions">{availableTransforms.map((transform) => <div className="transform-action" key={transform.id}><button type="button" disabled={transformStatus === 'RUNNING'} onClick={() => onRunTransform(transform.id)}>{transformStatus === 'RUNNING' ? `RUNNING ${transform.label}` : `RUN ${transform.label}`}</button><small>{transform.description}</small></div>)}<output className={`transform-feedback status-${transformStatus.toLowerCase()}`} aria-live="polite">{transformStatus === 'ERROR' ? transformError : transformStatus}</output></div>}</section>

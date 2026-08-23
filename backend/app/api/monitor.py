@@ -11,7 +11,10 @@ from sqlalchemy.orm import Session
 from ..adapters.usgs_earthquake import USGSEarthquakeAdapter, USGS_FEED_URL
 from ..api.auth import current_user
 from ..database import get_db
-from ..models import CacheState, FeedHealth, FeedHealthState, SystemState, User
+from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, SystemState, User
+from ..repositories import investigations
+from ..schemas import ObservationHandoffCreate, ObservationHandoffRead
+from ..services.observation_handoff import preserve_observation
 from ..services.usgs_earthquakes import list_observations, refresh_usgs
 
 router = APIRouter(tags=["monitor"], dependencies=[Depends(current_user)])
@@ -112,3 +115,25 @@ async def refresh(session: Session = Depends(get_db), _user: User = Depends(curr
         cached = len(list_observations(session))
         raise HTTPException(503, {"message": "USGS feed refresh failed; cached observations remain available.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
     return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
+
+
+@router.post("/monitor/observations/{observation_id}/handoff", response_model=ObservationHandoffRead)
+def handoff_observation(observation_id: int, data: ObservationHandoffCreate, session: Session = Depends(get_db), _user: User = Depends(current_user)) -> ObservationHandoffRead:
+    observation = session.get(EventObservation, observation_id)
+    if observation is None:
+        raise HTTPException(404, "Observation no longer exists")
+    if data.investigation_id is None and data.new_investigation is None:
+        raise HTTPException(422, "Choose an existing investigation or provide a new investigation")
+    investigation = investigations.get_detail(session, data.investigation_id) if data.investigation_id else None
+    if data.investigation_id and investigation is None:
+        raise HTTPException(404, "Investigation not found")
+    try:
+        case, entity, source_entity, relationship, evidence, reused = preserve_observation(
+            session, observation, investigation=investigation, new_investigation=data.new_investigation)
+    except ValueError as exc:
+        session.rollback(); raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        session.rollback(); raise HTTPException(500, "Observation persistence failed") from exc
+    return ObservationHandoffRead(investigation=case, entity=entity, source_entity=source_entity,
+                                  relationship=relationship, evidence=evidence, reused=reused,
+                                  message="Event already preserved in this case." if reused else "Event added to case.")

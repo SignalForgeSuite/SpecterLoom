@@ -80,6 +80,31 @@ class InvestigationDetail(BaseModel):
     evidence: list[EvidenceRead]
 
 
+class ObservationHandoffCreate(BaseModel):
+    """Explicit operator request to preserve a monitor observation in a case."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    investigation_id: int | None = Field(default=None, ge=1)
+    new_investigation: InvestigationCreate | None = None
+
+    @field_validator("new_investigation")
+    @classmethod
+    def require_one_target(cls, value: InvestigationCreate | None, info):
+        if value is not None and info.data.get("investigation_id") is not None:
+            raise ValueError("Choose an existing investigation or create a new one, not both")
+        return value
+
+
+class ObservationHandoffRead(BaseModel):
+    investigation: InvestigationRead
+    entity: EntityRead
+    source_entity: EntityRead
+    relationship: RelationshipRead
+    evidence: EvidenceRead
+    reused: bool
+    message: str
+
+
 class ImageIngestResponse(BaseModel):
     investigation_id: int
     entity: EntityRead
