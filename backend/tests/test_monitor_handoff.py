@@ -43,7 +43,8 @@ def test_handoff_existing_case_preserves_provenance_and_deduplicates(database_pa
     assert len(detail["entities"]) == 2 and len(detail["relationships"]) == 1 and len(detail["evidence"]) == 1
     raw = json.loads(detail["evidence"][0]["raw_data"])
     assert raw["external_event_id"] == "test1" and raw["source_id"] == "usgs-earthquake"
-    assert raw["source_reference"].endswith("/test1") and raw["adapter_origin"] == "usgs-earthquake"
+    assert raw["source_reference"].endswith("/test1") and raw["adapter_origin"] == "USGSEarthquakeAdapter"
+    assert raw["normalizer_origin"] == "EventObservation" and raw["preserved_at"]
     engine = create_engine(f"sqlite:///{database_path}")
     with Session(engine) as session:
         observation = session.get(EventObservation, 1)
@@ -73,3 +74,21 @@ def test_handoff_rejects_missing_records_and_unauthorized_requests(database_path
     assert unauthorized.status_code == 401
     assert missing_observation.status_code == 404 and missing_observation.json()["detail"] == "Observation no longer exists"
     assert missing_case.status_code == 404 and missing_case.json()["detail"] == "Investigation not found"
+
+
+def test_handoff_same_observation_into_different_cases_is_isolated(database_path):
+    create_user(database_path); seed_observation(database_path)
+    with make_client(database_path) as client:
+        headers = auth_headers(client)
+        first_case = client.post("/investigations", json={"name": "First", "target": "Region A"}).json()["id"]
+        second_case = client.post("/investigations", json={"name": "Second", "target": "Region B"}).json()["id"]
+        first = client.post("/monitor/observations/1/handoff", json={"investigation_id": first_case}, headers=headers)
+        second = client.post("/monitor/observations/1/handoff", json={"investigation_id": second_case}, headers=headers)
+        first_detail = client.get(f"/investigations/{first_case}").json()
+        second_detail = client.get(f"/investigations/{second_case}").json()
+    assert first.status_code == second.status_code == 200
+    assert first.json()["reused"] is second.json()["reused"] is False
+    assert first.json()["evidence"]["id"] != second.json()["evidence"]["id"]
+    assert len(first_detail["entities"]) == len(second_detail["entities"]) == 2
+    assert {item["investigation_id"] for item in first_detail["entities"]} == {first_case}
+    assert {item["investigation_id"] for item in second_detail["entities"]} == {second_case}

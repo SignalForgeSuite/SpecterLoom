@@ -27,7 +27,7 @@ def _canonical_payload(observation: EventObservation, preserved_at: str) -> dict
         "source_name": "USGS Earthquake Hazards Program" if observation.source_id == "usgs-earthquake" else observation.source_id,
         "source_reference": observation.source_reference,
         "raw_evidence_ref": observation.raw_evidence_ref,
-        "adapter_origin": observation.source_id,
+        "adapter_origin": "USGSEarthquakeAdapter" if observation.source_id == "usgs-earthquake" else observation.source_id,
         "normalizer_origin": "EventObservation",
         "event_type": observation.event_type,
         "label": observation.label,
