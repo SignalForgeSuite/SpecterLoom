@@ -24,6 +24,7 @@ export interface ImageIngestResult { investigation_id: number; entity: Entity; e
 export type ManualEntityType = 'BUSINESS' | 'ADDRESS' | 'PLACE' | 'EMAIL' | 'PHONE' | 'USERNAME' | 'PERSON'
 export interface ManualEntityInput { entity_type: ManualEntityType; value: string; source_name?: string; source_reference?: string; notes?: string }
 export interface EntityIngestResult { investigation_id: number; entity: Entity; evidence: Evidence; reused: boolean }
+export interface ObservationHandoffResult { investigation: Investigation; entity: Entity; source_entity: Entity; relationship: Relationship; evidence: Evidence; reused: boolean; message: string }
 
 class ApiError extends Error {
   constructor(message: string, readonly status?: number) { super(message); this.name = 'ApiError' }
@@ -90,6 +91,18 @@ export async function listMonitorObservations(): Promise<import('./core/contract
 export async function getSourceHealth(id = 'usgs-earthquake'): Promise<FeedHealth> { return get(`/sources/${encodeURIComponent(id)}/health`) }
 export async function getMonitorStatus(): Promise<MonitorStatus> { return get('/monitor/status') }
 export async function refreshUsgsEarthquakes(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/usgs-earthquake/refresh', {}) }
+export async function preserveMonitorObservation(observationId: string, target: { investigation_id: number } | { new_investigation: { name: string; target: string } }): Promise<ObservationHandoffResult> {
+  try { return await post(`/monitor/observations/${encodeURIComponent(observationId)}/handoff`, target) }
+  catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 401) throw new Error('Your session is no longer authorized. Sign in and retry.')
+      if (error.status === 404) throw new Error(error.message)
+      if (error.status === 422) throw new Error(`Handoff validation failed: ${error.message}`)
+      if (error.message !== 'Backend unavailable') throw new Error(`Persistence error: ${error.message}`)
+    }
+    throw error
+  }
+}
 export async function logout(): Promise<void> {
   try { await fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST', headers: authHeaders() }) } finally { setAccessToken(null) }
 }

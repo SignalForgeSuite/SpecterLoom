@@ -43,7 +43,8 @@ def _write_observation(record: EventObservation, incoming: EventObservationInput
     record.severity = incoming.severity; record.status = incoming.status
     record.properties = json.dumps(incoming.properties, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     record.raw_evidence_ref = incoming.raw_evidence_ref; record.evidence_hash = incoming.evidence_hash
-    record.tags = json.dumps(incoming.tags); record.case_links = json.dumps(incoming.case_links)
+    # Case links are local preservation state. A source refresh must never erase them.
+    record.tags = json.dumps(incoming.tags)
 
 
 async def refresh_usgs(session: Session, adapter: USGSEarthquakeAdapter | None = None) -> tuple[int, int, FeedHealth]:

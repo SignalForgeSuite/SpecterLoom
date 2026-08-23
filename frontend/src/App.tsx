@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { addInvestigationEntity, createInvestigation, executeDnsTransform, getInvestigation, listInvestigations, updateInvestigation, uploadInvestigationImage, type Entity, type ImageUploadInput, type Investigation, type InvestigationUpdate, type ManualEntityInput, type TransformResult, type TransformStatus } from './api'
 import { AddEntityDialog } from './components/AddEntityDialog'
 import { AddImageDialog } from './components/AddImageDialog'
@@ -113,6 +113,20 @@ function InvestigationWorkspace() {
     } catch (failure) { setHistoryError(failure instanceof Error ? failure.message : 'Investigation could not be reopened') }
     finally { setOpeningId(null) }
   }
+
+  useEffect(() => {
+    const caseId = Number(new URLSearchParams(location.search).get('case'))
+    if (!Number.isInteger(caseId) || caseId < 1) return
+    let active = true
+    setOpeningId(caseId)
+    getInvestigation(caseId).then((detail) => {
+      if (!active) return
+      setResult(detailAsResult(detail)); setInvestigationId(caseId); setActiveInvestigation(detail.investigation)
+      setSelectedEntity(detail.entities.find((entity) => entity.normalized_value.startsWith('monitor:')) ?? null)
+      setTransformStatus('SUCCESS'); setError(null)
+    }).catch((failure) => { if (active) { setTransformStatus('ERROR'); setError(failure instanceof Error ? failure.message : 'Investigation could not be opened') } }).finally(() => { if (active) setOpeningId(null) })
+    return () => { active = false }
+  }, [])
 
   const runEntityTransform = async (transformId: TransformId) => {
     if (pivotRunning.current) return
