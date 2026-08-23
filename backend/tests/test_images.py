@@ -24,7 +24,8 @@ def image_client(database_path: Path, tmp_path: Path, monkeypatch: pytest.Monkey
 
 def fixture_image(format_name: str, *, exif: Image.Exif | None = None) -> bytes:
     output = io.BytesIO()
-    Image.new("RGB", (19, 11), (120, 30, 210)).save(output, format=format_name, exif=exif)
+    save_options = {"exif": exif} if exif is not None else {}
+    Image.new("RGB", (19, 11), (120, 30, 210)).save(output, format=format_name, **save_options)
     return output.getvalue()
 
 
