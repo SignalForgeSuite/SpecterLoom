@@ -1,1 +1,0 @@
-This temporary note exists only to make the approved Figma runtime skin provenance explicit. The login backdrop embedded in figma-runtime.css was derived from the approved SpecterLoom production login artwork and compressed to WebP for local/offline runtime use. Remove this note in a later cleanup if desired.
