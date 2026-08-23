@@ -1,0 +1,1 @@
+Placeholder created while binary asset is committed through the git object API. The actual login asset is specterloom-login-bg.jpg.
