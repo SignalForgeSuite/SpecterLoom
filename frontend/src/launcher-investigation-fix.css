@@ -4,6 +4,20 @@
   padding: 10px;
 }
 
+/* Investigation inner rail: widen just enough for readable case navigation and suppress x-overflow. */
+.investigation-host .workspace-grid {
+  grid-template-columns: 150px minmax(0, 1fr) 280px !important;
+}
+.investigation-host .navigation-rail {
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
+}
+.investigation-host .nav-group button {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
 /* Restore the approved launcher bottom status band with runtime-backed content. */
 .launcher-bottom {
   position: relative;
@@ -37,15 +51,26 @@
 .launcher-activity-item { display:grid; grid-template-columns:8px minmax(0,1fr) auto; align-items:center; gap:10px; color:#c7d2d8; font-size:12px; }
 .launcher-activity-item i { width:6px; height:6px; border-radius:999px; background:#79c8cf; box-shadow:0 0 12px rgba(121,200,207,.28); }
 .launcher-activity-item span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (min-width: 1280px) {
+  .investigation-host .workspace-grid {
+    grid-template-columns: 200px minmax(0, 1fr) 400px !important;
+  }
+}
 @media (max-width:1180px) {
   .investigation-active .history-backdrop { left:150px; }
   .launcher-bottom { grid-template-columns:1fr; }
 }
 @media (max-width:820px) {
   .investigation-active .history-backdrop { left:112px; }
+  .investigation-host .workspace-grid {
+    grid-template-columns: 132px minmax(0, 1fr) 240px !important;
+  }
   .launcher-status-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media (max-width:620px) {
   .investigation-active .history-backdrop { left:76px; top:64px; }
+  .investigation-host .workspace-grid {
+    grid-template-columns: 118px minmax(0, 1fr) 210px !important;
+  }
   .launcher-status-grid { grid-template-columns:1fr 1fr; }
 }
