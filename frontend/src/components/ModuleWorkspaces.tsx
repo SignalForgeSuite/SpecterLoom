@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { FeedHealth, MonitorStatus } from '../api'
 import type { FeedHealthState } from '../core/contracts'
 import { GlassCard, GlassPanel, SectionHeader, StatusChip } from './ui/Glass'
@@ -25,7 +26,7 @@ function EmptyState({ title, body }: { title: string; body: string }) {
   return <GlassPanel className="workspace-empty"><span className="workspace-empty-icon">◇</span><div><strong>{title}</strong><p>{body}</p></div></GlassPanel>
 }
 
-function WorkspaceShell({ eyebrow, title, description, children }: { eyebrow: string; title: string; description: string; children: React.ReactNode }) {
+function WorkspaceShell({ eyebrow, title, description, children }: { eyebrow: string; title: string; description: string; children: ReactNode }) {
   return <section className="module-workspace"><SectionHeader eyebrow={eyebrow} title={title} description={description} />{children}</section>
 }
 
