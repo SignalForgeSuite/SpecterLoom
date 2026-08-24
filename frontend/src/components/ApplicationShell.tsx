@@ -40,7 +40,11 @@ export function ApplicationShell({ investigation }: { investigation: ReactNode }
   useEffect(() => { if (user) listInvestigations().then(setInvestigations).catch(() => setInvestigations([])) }, [user])
   useEffect(() => { if (user) Promise.all([listMonitorSources(), listMonitorObservations(), getSourceHealth(), getMonitorStatus()]).then(([sources, observations, health, status]) => setMonitorFacts({ sources: sources.length, observations: observations.length, health: health.status, system: status.system_state, cache: status.cache_state, lastSync: status.last_success_at, detail: health })).catch(() => setMonitorFacts((current) => ({ ...current, health: 'DEGRADED', system: 'DEGRADED' }))) }, [user, active])
   useEffect(() => { const handler = () => setActive(routeModule()); addEventListener('popstate', handler); return () => removeEventListener('popstate', handler) }, [])
-  const navigate = (id: ModuleId, investigationId?: number) => { history.pushState({}, '', id === 'home' ? '/' : id === 'monitor' ? '/monitor' : `/modules/${id}${id === 'investigation' && investigationId ? `?case=${investigationId}` : ''}`); setActive(id) }
+  const navigate = (id: ModuleId, investigationId?: number) => {
+    history.pushState({}, '', id === 'home' ? '/' : id === 'monitor' ? '/monitor' : `/modules/${id}${id === 'investigation' && investigationId ? `?case=${investigationId}` : ''}`)
+    setActive(id)
+    dispatchEvent(new PopStateEvent('popstate'))
+  }
   if (checking) return <main className="access-screen"><AppAtmosphere variant="login" /><p className="system-check">VERIFYING LOCAL SESSION</p></main>
   if (!user) return <Login onAuthenticated={setUser} />
   const selected = modules.find((item) => item.id === active)

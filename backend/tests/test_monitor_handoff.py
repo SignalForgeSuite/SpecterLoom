@@ -56,10 +56,17 @@ def test_handoff_existing_case_preserves_provenance_and_deduplicates(database_pa
 def test_handoff_can_create_case_and_round_trip_graph(database_path):
     create_user(database_path); seed_observation(database_path)
     with make_client(database_path) as client:
+        old_case = client.post("/investigations", json={"name": "DNS case", "target": "kreativeconsultinglab.com"}).json()
+        old_entity = client.post(f"/investigations/{old_case['id']}/entities", json={"entity_type": "BUSINESS", "value": "kreativeconsultinglab.com"}).json()
         response = client.post("/monitor/observations/1/handoff", json={"new_investigation": {"name": "Earthquake case", "target": "Test Region"}}, headers=auth_headers(client))
-        payload = response.json(); detail = client.get(f"/investigations/{payload['investigation']['id']}").json()
+        payload = response.json(); new_case_id = payload["investigation"]["id"]
+        detail = client.get(f"/investigations/{new_case_id}").json()
+        old_detail = client.get(f"/investigations/{old_case['id']}").json()
     assert response.status_code == 200 and payload["investigation"]["name"] == "Earthquake case"
-    assert detail["entities"][0]["investigation_id"] == payload["investigation"]["id"]
+    assert new_case_id != old_case["id"]
+    assert {item["investigation_id"] for item in detail["entities"]} == {new_case_id}
+    assert {item["value"] for item in detail["entities"]} == {"M 4.2 - Test Region", "USGS Earthquake Hazards Program"}
+    assert [item["id"] for item in old_detail["entities"]] == [old_entity["entity"]["id"]]
     assert detail["evidence"][0]["transform_name"] == "MonitorObservationPreservation"
 
 
