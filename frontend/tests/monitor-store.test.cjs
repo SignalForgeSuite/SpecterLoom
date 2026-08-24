@@ -42,3 +42,12 @@ test('earthquake filters combine layer, source, freshness, time, confidence, and
   assert.deepEqual(filteredObservations(state, Date.parse('2026-08-22T12:00:00Z')).map(({ id }) => id), ['quake'])
   assert.deepEqual(filteredObservations({ ...state, filters: { ...state.filters, minimumMagnitude: '5.0' } }, Date.parse('2026-08-22T12:00:00Z')), [])
 })
+
+test('weather layer coexists with earthquakes and suppresses expired alerts without fabricating map points', () => {
+  const { filteredObservations } = require('../.test-build/monitor/store.js')
+  const weather = { ...observation('weather', '2026-08-22T11:45:00Z'), event_type: 'WEATHER_ALERT', source_id: 'nws-alerts', freshness_state: 'LIVE', confidence: null, latitude: null, longitude: null, geometry: { type: 'Polygon', coordinates: [[[-100, 35], [-99, 35], [-99, 36], [-100, 35]]] }, properties: {}, severity: 'Severe' }
+  const quake = { ...observation('quake', '2026-08-22T11:30:00Z'), event_type: 'EARTHQUAKE', source_id: 'usgs-earthquake', freshness_state: 'RECENT', confidence: null, properties: { magnitude: 4.2 } }
+  const state = { ...initialMonitorState, observations: [weather, quake], enabledLayers: new Set(['weather', 'earthquakes']), filters: { ...initialMonitorState.filters, timeRange: '1H' } }
+  assert.deepEqual(filteredObservations(state, Date.parse('2026-08-22T12:00:00Z')).map(({ id }) => id), ['weather', 'quake'])
+  assert.deepEqual(filteredObservations({ ...state, observations: [{ ...weather, freshness_state: 'STALE' }] }, Date.parse('2026-08-22T12:00:00Z')), [])
+})

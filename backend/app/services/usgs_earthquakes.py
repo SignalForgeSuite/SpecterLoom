@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..adapters.usgs_earthquake import USGSEarthquakeAdapter
 from ..domain import EventObservationInput
-from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, utc_now
+from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, FreshnessState, utc_now
 from .freshness import evaluate_freshness
 
 
@@ -93,6 +93,13 @@ def list_observations(session: Session) -> list[EventObservation]:
             retrieved_at=record.retrieved_at, now=now,
             source_health=health.status if health else FeedHealthState.UNKNOWN,
         )
+        if record.source_id == "nws-alerts":
+            try:
+                expires = datetime.fromisoformat(json.loads(record.properties).get("expires_at"))
+                if expires.tzinfo is None: expires = expires.replace(tzinfo=timezone.utc)
+                if expires <= now: record.freshness_state = FreshnessState.STALE
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
     return records
 
 

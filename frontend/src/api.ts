@@ -91,6 +91,7 @@ export async function listMonitorObservations(): Promise<import('./core/contract
 export async function getSourceHealth(id = 'usgs-earthquake'): Promise<FeedHealth> { return get(`/sources/${encodeURIComponent(id)}/health`) }
 export async function getMonitorStatus(): Promise<MonitorStatus> { return get('/monitor/status') }
 export async function refreshUsgsEarthquakes(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/usgs-earthquake/refresh', {}) }
+export async function refreshNwsAlerts(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/nws-alerts/refresh', {}) }
 export async function preserveMonitorObservation(observationId: string, target: { investigation_id: number } | { new_investigation: { name: string; target: string } }): Promise<ObservationHandoffResult> {
   try { return await post(`/monitor/observations/${encodeURIComponent(observationId)}/handoff`, target) }
   catch (error) {
