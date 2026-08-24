@@ -12,5 +12,7 @@ declare module 'three' {
   export const SphereGeometry: any
   export const SRGBColorSpace: any
   export const TorusGeometry: any
+  export const TextureLoader: any
   export const Vector3: any
+  export const BackSide: any
 }

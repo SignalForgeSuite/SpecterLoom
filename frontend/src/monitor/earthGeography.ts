@@ -15,4 +15,6 @@ export const LAND_OUTLINES: ReadonlyArray<ReadonlyArray<readonly [number, number
   [[-180,-68],[-120,-72],[-60,-70],[0,-72],[60,-68],[120,-73],[180,-68],[180,-90],[-180,-90],[-180,-68]],
 ]
 
-export const EARTH_GEOGRAPHY_ATTRIBUTION = 'Land outlines: Natural Earth 1:110m (public domain)'
+export const EARTH_IMAGERY_URL = 'https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg'
+export const EARTH_GEOGRAPHY_ATTRIBUTION = 'NASA Blue Marble imagery'
+export const EARTH_FALLBACK_ATTRIBUTION = 'Natural Earth 1:110m land (public domain)'
