@@ -22,6 +22,9 @@ test('projection changes preserve the shared observation selection and filters',
   const selected = { ...initialMonitorState, selectedObservationId: 'quake', filters: { ...initialMonitorState.filters, timeRange: '7D' } }
   const globe = monitorReducer(selected, { type: 'SET_PROJECTION', projection: 'GLOBE' })
   assert.equal(globe.projection, 'GLOBE')
+  const abstract = monitorReducer(globe, { type: 'SET_PROJECTION', projection: 'ABSTRACT_3D' })
+  assert.equal(abstract.projection, 'ABSTRACT_3D')
+  assert.equal(abstract.selectedObservationId, selected.selectedObservationId)
   assert.equal(globe.selectedObservationId, 'quake')
   assert.equal(globe.filters.timeRange, '7D')
 })
