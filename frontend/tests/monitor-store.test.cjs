@@ -18,6 +18,14 @@ test('filters update safely with no observations', () => {
   assert.deepEqual(state.observations, [])
 })
 
+test('projection changes preserve the shared observation selection and filters', () => {
+  const selected = { ...initialMonitorState, selectedObservationId: 'quake', filters: { ...initialMonitorState.filters, timeRange: '7D' } }
+  const globe = monitorReducer(selected, { type: 'SET_PROJECTION', projection: 'GLOBE' })
+  assert.equal(globe.projection, 'GLOBE')
+  assert.equal(globe.selectedObservationId, 'quake')
+  assert.equal(globe.filters.timeRange, '7D')
+})
+
 test('selection is cleared when replacement observations do not contain it', () => {
   const populated = { ...initialMonitorState, observations: [observation('one', '2026-01-01T00:00:00Z')], selectedObservationId: 'one' }
   assert.equal(monitorReducer(populated, { type: 'SET_OBSERVATIONS', observations: [] }).selectedObservationId, null)
