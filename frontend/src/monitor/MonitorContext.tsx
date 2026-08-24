@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import type { EventObservation } from '../core/contracts'
-import { getMonitorStatus, getSourceHealth, listMonitorObservations, listMonitorSources, refreshNwsAlerts, refreshUsgsEarthquakes, type MonitorSource } from '../api'
+import { getMonitorStatus, getSourceHealth, listMonitorObservations, listMonitorSources, refreshFirmsThermal, refreshNwsAlerts, refreshUsgsEarthquakes, type MonitorSource } from '../api'
 import { filteredObservations, initialMonitorState, monitorReducer } from './store'
 
 const MonitorContext = createContext<ReturnType<typeof useMonitorState> | null>(null)
@@ -16,11 +16,12 @@ function useMonitorState() {
     if (!initializedLayers.current) {
       if (sources.some((source) => source.id === 'usgs-earthquake')) dispatch({ type: 'SET_LAYER_ENABLED', id: 'earthquakes' })
       if (sources.some((source) => source.id === 'nws-alerts')) dispatch({ type: 'SET_LAYER_ENABLED', id: 'weather' })
+      if (sources.some((source) => source.id === 'nasa-firms' && source.configured)) dispatch({ type: 'SET_LAYER_ENABLED', id: 'wildfires' })
       initializedLayers.current = true
     }
   }, [])
   useEffect(() => { void load().catch((error) => dispatch({ type: 'SET_HEALTH', configuredSources: 1, state: 'DEGRADED', error: error instanceof Error ? error.message : 'Monitor data unavailable' })) }, [load])
-  const refresh = useCallback(async () => { if (refreshing) return; setRefreshing(true); setRefreshState('REFRESHING'); const results = await Promise.allSettled([refreshUsgsEarthquakes(), refreshNwsAlerts()]); try { await load() } catch (error) { dispatch({ type: 'SET_HEALTH', configuredSources: 2, state: 'DEGRADED', systemState: 'DEGRADED', error: error instanceof Error ? error.message : 'Monitor refresh failed; cached observations remain available.' }) } setRefreshState(results.some(item => item.status === 'rejected') ? 'FAILED' : 'SUCCESS'); setRefreshing(false) }, [load, refreshing])
+  const refresh = useCallback(async () => { if (refreshing) return; setRefreshing(true); setRefreshState('REFRESHING'); const results = await Promise.allSettled([refreshUsgsEarthquakes(), refreshNwsAlerts(), refreshFirmsThermal()]); try { await load() } catch (error) { dispatch({ type: 'SET_HEALTH', configuredSources: 3, state: 'DEGRADED', systemState: 'DEGRADED', error: error instanceof Error ? error.message : 'Monitor refresh failed; cached observations remain available.' }) } setRefreshState(results.some(item => item.status === 'rejected') ? 'FAILED' : 'SUCCESS'); setRefreshing(false) }, [load, refreshing])
   const selectedObservation = useMemo<EventObservation | null>(() => state.observations.find((item) => item.id === state.selectedObservationId) ?? null, [state.observations, state.selectedObservationId])
   const visibleObservations = useMemo(() => filteredObservations(state), [state])
   useEffect(() => { if (state.selectedObservationId && !visibleObservations.some(item => item.id === state.selectedObservationId)) dispatch({ type: 'SELECT', id: null }) }, [state.selectedObservationId, visibleObservations])

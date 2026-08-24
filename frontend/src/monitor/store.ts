@@ -58,7 +58,8 @@ export function filteredObservations(state: MonitorState, now = Date.now()): Eve
   return state.observations.filter((item) => {
     if (item.event_type === 'EARTHQUAKE' && !state.enabledLayers.has('earthquakes')) return false
     if (item.event_type === 'WEATHER_ALERT' && !state.enabledLayers.has('weather')) return false
-    if (!['EARTHQUAKE', 'WEATHER_ALERT'].includes(item.event_type)) return false
+    if (item.event_type === 'THERMAL_DETECTION' && !state.enabledLayers.has('wildfires')) return false
+    if (!['EARTHQUAKE', 'WEATHER_ALERT', 'THERMAL_DETECTION'].includes(item.event_type)) return false
     if (state.filters.source !== 'ALL' && item.source_id !== state.filters.source) return false
     if (state.filters.freshness !== 'ALL' && item.freshness_state !== state.filters.freshness) return false
     if (state.filters.verification !== 'ALL' && item.verification_state !== state.filters.verification) return false

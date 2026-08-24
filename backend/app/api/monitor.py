@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..adapters.usgs_earthquake import USGSEarthquakeAdapter, USGS_FEED_URL
 from ..adapters.nws_alerts import NWSAlertsAdapter, NWS_ALERTS_URL
+from ..adapters.firms_thermal import FirmsThermalAdapter, FIRMS_BASE_URL
 from ..api.auth import current_user
 from ..database import get_db
 from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, SystemState, User
@@ -18,12 +19,14 @@ from ..schemas import ObservationHandoffCreate, ObservationHandoffRead
 from ..services.observation_handoff import preserve_observation
 from ..services.usgs_earthquakes import list_observations, refresh_usgs
 from ..services.nws_alerts import refresh_nws
+from ..services.firms_thermal import refresh_firms
 
 router = APIRouter(tags=["monitor"], dependencies=[Depends(current_user)])
 
 
 class SourceRead(BaseModel):
     id: str; name: str; source_type: str; geography: str; requires_credentials: bool
+    configured: bool = True
     supports_history: bool; supports_live: bool; supports_offline_cache: bool
     license: str; attribution: str; feed_url: str
 
@@ -49,10 +52,12 @@ class MonitorStatusRead(BaseModel):
     cached_observations: int; cache_state: CacheState; last_success_at: datetime | None
 
 
-SOURCES = {USGSEarthquakeAdapter.metadata.id: (USGSEarthquakeAdapter.metadata, USGS_FEED_URL), NWSAlertsAdapter.metadata.id: (NWSAlertsAdapter.metadata, NWS_ALERTS_URL)}
+SOURCES = {USGSEarthquakeAdapter.metadata.id: (USGSEarthquakeAdapter.metadata, USGS_FEED_URL), NWSAlertsAdapter.metadata.id: (NWSAlertsAdapter.metadata, NWS_ALERTS_URL), FirmsThermalAdapter.metadata.id: (FirmsThermalAdapter.metadata, FIRMS_BASE_URL)}
 
 def _source(metadata: Any, feed_url: str) -> SourceRead:
-    return SourceRead(**{key: getattr(metadata, key) for key in SourceRead.model_fields if key != "feed_url"}, feed_url=feed_url)
+    values = {key: getattr(metadata, key) for key in SourceRead.model_fields if key not in {"feed_url", "configured"}}
+    configured = FirmsThermalAdapter().configured if metadata.id == FirmsThermalAdapter.metadata.id else True
+    return SourceRead(**values, configured=configured, feed_url=feed_url)
 
 
 def _health_read(record: FeedHealth | None, source_id: str) -> HealthRead:
@@ -126,6 +131,15 @@ async def refresh_weather(session: Session = Depends(get_db), _user: User = Depe
     except Exception as exc:
         cached = len([item for item in list_observations(session) if item.source_id == "nws-alerts"])
         raise HTTPException(503, {"message": "NWS refresh failed; cached alerts remain available.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
+    return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
+
+
+@router.post("/sources/nasa-firms/refresh")
+async def refresh_thermal(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> dict[str, Any]:
+    try: created, updated, health = await refresh_firms(session)
+    except Exception as exc:
+        cached = len([item for item in list_observations(session) if item.source_id == "nasa-firms"])
+        raise HTTPException(503, {"message": "FIRMS refresh unavailable; cached detections remain available.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
     return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
 
 
