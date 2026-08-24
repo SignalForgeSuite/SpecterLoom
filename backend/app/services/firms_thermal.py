@@ -1,4 +1,6 @@
 """NASA FIRMS refresh, durable upsert, and truthful aggregate health."""
+from dataclasses import replace
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -34,7 +36,15 @@ def record_failure(session: Session, error: Exception) -> FeedHealth:
 async def refresh_firms(session: Session, adapter: FirmsThermalAdapter | None = None):
     source = adapter or FirmsThermalAdapter()
     try:
-        normalized = source.deduplicate(source.normalize(row) for row in await source.fetch())
+        rows = await source.fetch()
+        all_normalized = [source.normalize(row) for row in rows]
+        normalized = source.deduplicate(all_normalized)
+        if source.last_fetch_report:
+            source.last_fetch_report = replace(
+                source.last_fetch_report,
+                normalized_records=len(all_normalized),
+                deduplicated_records=len(normalized),
+            )
         created = updated = 0
         # Only observations returned by successful current chunks become current.
         for existing in session.scalars(select(EventObservation).where(EventObservation.source_id == source.metadata.id)):

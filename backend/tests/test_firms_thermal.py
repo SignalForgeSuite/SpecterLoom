@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 import app.adapters.firms_thermal as firms_module
 from app.adapters.firms_thermal import (
     FIRMS_DAY_RANGE, FIRMS_DATASET, GLOBAL_CHUNKS, MAX_SUBDIVISION_DEPTH,
-    FirmsThermalAdapter,
+    GeographicChunk, FirmsThermalAdapter,
 )
 from app.database import Base, build_engine
 from app.models import CacheState, EventObservation, FeedHealth, FeedHealthState
@@ -81,6 +81,9 @@ def test_oversized_partition_subdivides_with_limit_still_enforced(monkeypatch):
         await adapter.fetch()
         await transport.aclose()
         assert adapter.last_fetch_report.complete
+        assert adapter.last_fetch_report.subdivided_chunks == 4
+        assert len(adapter.last_fetch_report.successful_chunks) == len(GLOBAL_CHUNKS) + 3
+        assert not any(GLOBAL_CHUNKS[0].label in failure for failure in adapter.last_fetch_report.failed_chunks)
 
     asyncio.run(run())
     assert GLOBAL_CHUNKS[0].area in calls
@@ -114,6 +117,71 @@ def test_subdivision_is_bounded_and_reports_partial(monkeypatch):
     assert calls <= (len(GLOBAL_CHUNKS) - 1) + maximum_tree_requests
 
 
+def test_nested_subdivision_and_one_terminal_child_report_only_leaf(monkeypatch):
+    monkeypatch.setattr(firms_module, "MAX_RESPONSE_BYTES", 256)
+    root = GLOBAL_CHUNKS[0]
+    nested = root.subdivide()[0]
+
+    def handler(request):
+        area = str(request.url).split(f"/{FIRMS_DATASET}/", 1)[1].rsplit("/", 1)[0]
+        if area in {root.area, nested.area}:
+            return httpx.Response(200, content=b"x" * 257)
+        return httpx.Response(200, text=CSV)
+
+    async def run():
+        transport = client(handler)
+        adapter = FirmsThermalAdapter(client=transport, map_key="x")
+        await adapter.fetch()
+        await transport.aclose()
+        assert adapter.last_fetch_report.complete
+        assert adapter.last_fetch_report.subdivided_chunks == 8
+        assert not adapter.last_fetch_report.failed_chunks
+
+    asyncio.run(run())
+
+
+def test_minimum_span_stops_subdivision(monkeypatch):
+    monkeypatch.setattr(firms_module, "MAX_RESPONSE_BYTES", 1)
+    monkeypatch.setattr(firms_module, "MIN_LON_SPAN", 31)
+
+    async def run():
+        transport = client(lambda request: httpx.Response(200, content=b"xx"))
+        adapter = FirmsThermalAdapter(client=transport, map_key="x")
+        with pytest.raises(RuntimeError, match="current coverage unavailable"):
+            await adapter.fetch()
+        await transport.aclose()
+        assert adapter.last_fetch_report.subdivided_chunks == 0
+
+    asyncio.run(run())
+
+
+def test_total_chunk_cap_stops_expansion(monkeypatch):
+    monkeypatch.setattr(firms_module, "MAX_RESPONSE_BYTES", 1)
+    monkeypatch.setattr(firms_module, "MAX_TOTAL_CHUNKS_PER_REFRESH", len(GLOBAL_CHUNKS) + 4)
+
+    async def run():
+        transport = client(lambda request: httpx.Response(200, content=b"xx"))
+        adapter = FirmsThermalAdapter(client=transport, map_key="x")
+        with pytest.raises(RuntimeError, match="current coverage unavailable"):
+            await adapter.fetch()
+        await transport.aclose()
+        report = adapter.last_fetch_report
+        assert report.subdivided_chunks == 4
+        assert any("total chunk limit" in failure for failure in report.failed_chunks)
+
+    asyncio.run(run())
+
+
+def test_geographic_chunk_validation_and_deterministic_identity():
+    chunk = GeographicChunk(-180, -90, -120, 90)
+    assert chunk.label == "d0:-180,-90,-120,90"
+    assert len(set(child.label for child in chunk.subdivide())) == 4
+    with pytest.raises(ValueError, match="antimeridian"):
+        GeographicChunk(170, -10, -170, 10)
+    with pytest.raises(ValueError, match="latitude"):
+        GeographicChunk(0, 90, 10, 90)
+
+
 def test_partial_refresh_persists_success_and_truthfully_degrades(database_path):
     failures = 0
 
@@ -134,6 +202,38 @@ def test_partial_refresh_persists_success_and_truthfully_degrades(database_path)
             assert created == 1 and health.status == FeedHealthState.DEGRADED
             assert "PARTIAL COVERAGE" in health.last_error and failures == 1
             assert session.scalar(select(EventObservation)).cache_state == CacheState.CURRENT
+        await transport.aclose()
+
+    asyncio.run(run())
+
+
+def test_failed_region_cache_stays_available_and_other_health_is_unchanged(database_path):
+    def row_at(latitude, longitude):
+        return HEADER + ROW.replace("34.1234,-118.1234", f"{latitude},{longitude}")
+
+    first_run = True
+
+    def handler(request):
+        area = str(request.url).split(f"/{FIRMS_DATASET}/", 1)[1].rsplit("/", 1)[0]
+        west, south, east, north = (float(value) for value in area.split(","))
+        if not first_run and area == GLOBAL_CHUNKS[0].area:
+            return httpx.Response(503, text="temporarily unavailable")
+        return httpx.Response(200, text=row_at((south + north) / 2, (west + east) / 2))
+
+    async def run():
+        nonlocal first_run
+        engine = build_engine(database_path); Base.metadata.create_all(engine)
+        Session = sessionmaker(bind=engine, expire_on_commit=False)
+        transport = client(handler)
+        with Session() as session:
+            session.add(FeedHealth(source_id="usgs-earthquake", status=FeedHealthState.HEALTHY))
+            await refresh_firms(session, FirmsThermalAdapter(client=transport, map_key="x"))
+            first_run = False
+            _, _, health = await refresh_firms(session, FirmsThermalAdapter(client=transport, map_key="x"))
+            cached = session.scalar(select(EventObservation).where(EventObservation.longitude == -150))
+            assert health.status == FeedHealthState.DEGRADED
+            assert cached.cache_state == CacheState.AVAILABLE
+            assert session.get(FeedHealth, "usgs-earthquake").status == FeedHealthState.HEALTHY
         await transport.aclose()
 
     asyncio.run(run())

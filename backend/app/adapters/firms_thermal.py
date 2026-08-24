@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
@@ -25,6 +26,9 @@ MAX_RECORDS_PER_CHUNK = 5000
 MAX_RECORDS = MAX_RECORDS_PER_CHUNK  # Backwards-compatible safety constant.
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_SUBDIVISION_DEPTH = 3
+MIN_LAT_SPAN = 2.5
+MIN_LON_SPAN = 2.5
+MAX_TOTAL_CHUNKS_PER_REFRESH = 256
 MAX_CONCURRENCY = 3
 
 
@@ -36,13 +40,40 @@ class GeographicChunk:
     north: float
     depth: int = 0
 
+    def __post_init__(self) -> None:
+        values = (self.west, self.south, self.east, self.north)
+        if not all(isinstance(value, (int, float)) for value in values):
+            raise ValueError("FIRMS bounding box coordinates must be numeric")
+        if not (-180 <= self.west < self.east <= 180):
+            raise ValueError("FIRMS bounding box longitude range is invalid or crosses the antimeridian")
+        if not (-90 <= self.south < self.north <= 90):
+            raise ValueError("FIRMS bounding box latitude range is invalid")
+        if self.depth < 0:
+            raise ValueError("FIRMS chunk depth cannot be negative")
+
     @property
     def area(self) -> str:
         return ",".join(f"{value:g}" for value in (self.west, self.south, self.east, self.north))
 
     @property
     def label(self) -> str:
-        return f"[{self.area}]"
+        return f"d{self.depth}:{self.area}"
+
+    @property
+    def lat_span(self) -> float:
+        return self.north - self.south
+
+    @property
+    def lon_span(self) -> float:
+        return self.east - self.west
+
+    @property
+    def can_subdivide(self) -> bool:
+        return (
+            self.depth < MAX_SUBDIVISION_DEPTH
+            and self.lat_span / 2 >= MIN_LAT_SPAN
+            and self.lon_span / 2 >= MIN_LON_SPAN
+        )
 
     def subdivide(self) -> tuple["GeographicChunk", ...]:
         mid_lon = (self.west + self.east) / 2
@@ -65,6 +96,10 @@ class FirmsFetchReport:
     intended_chunks: int
     successful_chunks: tuple[str, ...]
     failed_chunks: tuple[str, ...]
+    subdivided_chunks: int = 0
+    normalized_records: int = 0
+    deduplicated_records: int = 0
+    duration_seconds: float = 0
 
     @property
     def complete(self) -> bool:
@@ -73,6 +108,23 @@ class FirmsFetchReport:
 
 class ChunkTooLargeError(ValueError):
     """A bounded response exceeded a local safety control and needs subdivision."""
+
+
+class _ChunkBudget:
+    """Atomically bounds dynamically generated requests across concurrent roots."""
+
+    def __init__(self, initial: int) -> None:
+        self.total = initial
+        self.subdivided = 0
+        self._lock = asyncio.Lock()
+
+    async def reserve_children(self, count: int) -> bool:
+        async with self._lock:
+            if self.total + count > MAX_TOTAL_CHUNKS_PER_REFRESH:
+                return False
+            self.total += count
+            self.subdivided += count
+            return True
 
 
 def _text(value: Any, maximum: int = 256) -> str | None:
@@ -152,13 +204,16 @@ class FirmsThermalAdapter(SourceAdapter):
             raise ChunkTooLargeError("FIRMS chunk exceeded the configured record limit")
         return rows
 
-    async def _fetch_bounded(self, client: httpx.AsyncClient, chunk: GeographicChunk, semaphore: asyncio.Semaphore) -> tuple[list[dict[str, str]], list[str], list[str]]:
+    async def _fetch_bounded(self, client: httpx.AsyncClient, chunk: GeographicChunk, semaphore: asyncio.Semaphore, budget: _ChunkBudget) -> tuple[list[dict[str, str]], list[str], list[str]]:
         try:
             return await self._request_chunk(client, chunk, semaphore), [chunk.label], []
         except ChunkTooLargeError as exc:
-            if chunk.depth >= MAX_SUBDIVISION_DEPTH:
+            if not chunk.can_subdivide:
                 return [], [], [f"{chunk.label}: {exc}"]
-            results = await asyncio.gather(*(self._fetch_bounded(client, child, semaphore) for child in chunk.subdivide()))
+            children = chunk.subdivide()
+            if not await budget.reserve_children(len(children)):
+                return [], [], [f"{chunk.label}: subdivision stopped at total chunk limit"]
+            results = await asyncio.gather(*(self._fetch_bounded(client, child, semaphore, budget) for child in children))
             rows = [row for result in results for row in result[0]]
             succeeded = [label for result in results for label in result[1]]
             failed = [label for result in results for label in result[2]]
@@ -177,12 +232,18 @@ class FirmsThermalAdapter(SourceAdapter):
             headers={"User-Agent": "SpecterLoom/0.3 thermal-hazard monitor"},
         )
         try:
+            started = time.monotonic()
             semaphore = asyncio.Semaphore(MAX_CONCURRENCY)
-            results = await asyncio.gather(*(self._fetch_bounded(client, chunk, semaphore) for chunk in GLOBAL_CHUNKS))
+            budget = _ChunkBudget(len(GLOBAL_CHUNKS))
+            results = await asyncio.gather(*(self._fetch_bounded(client, chunk, semaphore, budget) for chunk in GLOBAL_CHUNKS))
             rows = [row for result in results for row in result[0]]
             succeeded = tuple(label for result in results for label in result[1])
             failed = tuple(label for result in results for label in result[2])
-            self.last_fetch_report = FirmsFetchReport(len(GLOBAL_CHUNKS), succeeded, failed)
+            self.last_fetch_report = FirmsFetchReport(
+                len(GLOBAL_CHUNKS), succeeded, failed,
+                subdivided_chunks=budget.subdivided,
+                duration_seconds=time.monotonic() - started,
+            )
             if not succeeded:
                 details = "; ".join(failed)[:500]
                 raise RuntimeError(f"FIRMS current coverage unavailable: {details}")
