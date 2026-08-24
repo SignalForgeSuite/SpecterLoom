@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..adapters.usgs_earthquake import USGSEarthquakeAdapter, USGS_FEED_URL
+from ..adapters.nws_alerts import NWSAlertsAdapter, NWS_ALERTS_URL
 from ..api.auth import current_user
 from ..database import get_db
 from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, SystemState, User
@@ -16,6 +17,7 @@ from ..repositories import investigations
 from ..schemas import ObservationHandoffCreate, ObservationHandoffRead
 from ..services.observation_handoff import preserve_observation
 from ..services.usgs_earthquakes import list_observations, refresh_usgs
+from ..services.nws_alerts import refresh_nws
 
 router = APIRouter(tags=["monitor"], dependencies=[Depends(current_user)])
 
@@ -47,13 +49,14 @@ class MonitorStatusRead(BaseModel):
     cached_observations: int; cache_state: CacheState; last_success_at: datetime | None
 
 
-def _source() -> SourceRead:
-    metadata = USGSEarthquakeAdapter.metadata
-    return SourceRead(**{key: getattr(metadata, key) for key in SourceRead.model_fields if key != "feed_url"}, feed_url=USGS_FEED_URL)
+SOURCES = {USGSEarthquakeAdapter.metadata.id: (USGSEarthquakeAdapter.metadata, USGS_FEED_URL), NWSAlertsAdapter.metadata.id: (NWSAlertsAdapter.metadata, NWS_ALERTS_URL)}
+
+def _source(metadata: Any, feed_url: str) -> SourceRead:
+    return SourceRead(**{key: getattr(metadata, key) for key in SourceRead.model_fields if key != "feed_url"}, feed_url=feed_url)
 
 
-def _health_read(record: FeedHealth | None) -> HealthRead:
-    if record is None: return HealthRead(source_id=USGSEarthquakeAdapter.metadata.id, status=FeedHealthState.UNKNOWN)
+def _health_read(record: FeedHealth | None, source_id: str) -> HealthRead:
+    if record is None: return HealthRead(source_id=source_id, status=FeedHealthState.UNKNOWN)
     return HealthRead.model_validate({column: getattr(record, column) for column in HealthRead.model_fields})
 
 
@@ -78,13 +81,13 @@ def _observation(record: Any) -> ObservationRead:
 
 
 @router.get("/sources", response_model=list[SourceRead])
-def sources(_user: User = Depends(current_user)) -> list[SourceRead]: return [_source()]
+def sources(_user: User = Depends(current_user)) -> list[SourceRead]: return [_source(*item) for item in SOURCES.values()]
 
 
 @router.get("/sources/{source_id}/health", response_model=HealthRead)
 def source_health(source_id: str, session: Session = Depends(get_db), _user: User = Depends(current_user)) -> HealthRead:
-    if source_id != USGSEarthquakeAdapter.metadata.id: raise HTTPException(404, "Source not found")
-    return _health_read(session.get(FeedHealth, source_id))
+    if source_id not in SOURCES: raise HTTPException(404, "Source not found")
+    return _health_read(session.get(FeedHealth, source_id), source_id)
 
 
 @router.get("/monitor/observations", response_model=list[ObservationRead])
@@ -94,17 +97,17 @@ def observations(session: Session = Depends(get_db), _user: User = Depends(curre
 
 @router.get("/monitor/status", response_model=MonitorStatusRead)
 def monitor_status(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> MonitorStatusRead:
-    health = session.get(FeedHealth, USGSEarthquakeAdapter.metadata.id)
+    health_records = [session.get(FeedHealth, source_id) for source_id in SOURCES]
     observations = list_observations(session)
-    status = health.status if health else FeedHealthState.UNKNOWN
-    # A first transient source failure is degraded; OFFLINE requires the deterministic 3-failure threshold.
-    system = SystemState.ONLINE if status == FeedHealthState.HEALTHY else SystemState.OFFLINE if status == FeedHealthState.OFFLINE else SystemState.DEGRADED
-    cache_state = CacheState.EMPTY if not observations else CacheState.CURRENT if status == FeedHealthState.HEALTHY else CacheState.AVAILABLE
+    statuses = [item.status if item else FeedHealthState.UNKNOWN for item in health_records]
+    healthy = statuses.count(FeedHealthState.HEALTHY); offline = statuses.count(FeedHealthState.OFFLINE)
+    degraded = len(statuses) - healthy - offline
+    system = SystemState.ONLINE if healthy == len(statuses) else SystemState.OFFLINE if offline == len(statuses) else SystemState.DEGRADED
+    cache_state = CacheState.EMPTY if not observations else CacheState.CURRENT if healthy == len(statuses) else CacheState.AVAILABLE
     return MonitorStatusRead(
-        system_state=system, configured_sources=1, healthy=int(status == FeedHealthState.HEALTHY),
-        degraded=int(status in {FeedHealthState.DEGRADED, FeedHealthState.UNKNOWN}), offline=int(status == FeedHealthState.OFFLINE),
+        system_state=system, configured_sources=len(SOURCES), healthy=healthy, degraded=degraded, offline=offline,
         cached_observations=len(observations), cache_state=cache_state,
-        last_success_at=health.last_success_at if health else None,
+        last_success_at=max((item.last_success_at for item in health_records if item and item.last_success_at), default=None),
     )
 
 
@@ -114,6 +117,15 @@ async def refresh(session: Session = Depends(get_db), _user: User = Depends(curr
     except Exception as exc:
         cached = len(list_observations(session))
         raise HTTPException(503, {"message": "USGS feed refresh failed; cached observations remain available.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
+    return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
+
+
+@router.post("/sources/nws-alerts/refresh")
+async def refresh_weather(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> dict[str, Any]:
+    try: created, updated, health = await refresh_nws(session)
+    except Exception as exc:
+        cached = len([item for item in list_observations(session) if item.source_id == "nws-alerts"])
+        raise HTTPException(503, {"message": "NWS refresh failed; cached alerts remain available.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
     return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
 
 

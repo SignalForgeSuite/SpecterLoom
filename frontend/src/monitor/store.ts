@@ -10,6 +10,7 @@ export interface MonitorState {
   pinnedObservations: ReadonlySet<string>
   feedHealthSummary: { configuredSources: number; state: FeedHealthState; healthy: number; degraded: number; offline: number; error: string | null; lastAttemptAt: string | null; lastSuccessAt: string | null; consecutiveFailures: number; cachedObservations: number; cacheState: 'CURRENT' | 'AVAILABLE' | 'EMPTY' }
   systemState: SystemState
+  sourceHealth: Record<string, FeedHealthState>
   projection: '2D' | 'GLOBE'
 }
 export type MonitorAction =
@@ -20,12 +21,13 @@ export type MonitorAction =
   | { type: 'TOGGLE_LAYER'; id: string }
   | { type: 'SET_LAYER_ENABLED'; id: string }
   | { type: 'TOGGLE_PIN'; id: string }
-  | { type: 'SET_HEALTH'; configuredSources: number; state: FeedHealthState; systemState?: SystemState; error?: string | null; lastAttemptAt?: string | null; lastSuccessAt?: string | null; consecutiveFailures?: number; cachedObservations?: number; cacheState?: 'CURRENT' | 'AVAILABLE' | 'EMPTY' }
+  | { type: 'SET_HEALTH'; configuredSources: number; state: FeedHealthState; systemState?: SystemState; healthy?: number; degraded?: number; offline?: number; error?: string | null; lastAttemptAt?: string | null; lastSuccessAt?: string | null; consecutiveFailures?: number; cachedObservations?: number; cacheState?: 'CURRENT' | 'AVAILABLE' | 'EMPTY' }
+  | { type: 'SET_SOURCE_HEALTH'; health: Record<string, FeedHealthState> }
 
 export const initialMonitorState: MonitorState = {
   observations: [], selectedObservationId: null, enabledLayers: new Set(),
   filters: { region: 'ALL', source: 'ALL', confidence: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL' },
-  pinnedObservations: new Set(), feedHealthSummary: { configuredSources: 0, state: 'UNKNOWN', healthy: 0, degraded: 0, offline: 0, error: null, lastAttemptAt: null, lastSuccessAt: null, consecutiveFailures: 0, cachedObservations: 0, cacheState: 'EMPTY' }, systemState: 'DEGRADED', projection: '2D',
+  pinnedObservations: new Set(), sourceHealth: {}, feedHealthSummary: { configuredSources: 0, state: 'UNKNOWN', healthy: 0, degraded: 0, offline: 0, error: null, lastAttemptAt: null, lastSuccessAt: null, consecutiveFailures: 0, cachedObservations: 0, cacheState: 'EMPTY' }, systemState: 'DEGRADED', projection: '2D',
 }
 
 export function monitorReducer(state: MonitorState, action: MonitorAction): MonitorState {
@@ -33,7 +35,8 @@ export function monitorReducer(state: MonitorState, action: MonitorAction): Moni
   if (action.type === 'SELECT') return { ...state, selectedObservationId: action.id }
   if (action.type === 'SET_PROJECTION') return { ...state, projection: action.projection }
   if (action.type === 'SET_OBSERVATIONS') return { ...state, observations: action.observations, selectedObservationId: action.observations.some((item) => item.id === state.selectedObservationId) ? state.selectedObservationId : null }
-  if (action.type === 'SET_HEALTH') return { ...state, systemState: action.systemState ?? state.systemState, feedHealthSummary: { configuredSources: action.configuredSources, state: action.state, healthy: action.state === 'HEALTHY' ? 1 : 0, degraded: action.state === 'DEGRADED' || action.state === 'UNKNOWN' ? 1 : 0, offline: action.state === 'OFFLINE' ? 1 : 0, error: action.error ?? null, lastAttemptAt: action.lastAttemptAt ?? null, lastSuccessAt: action.lastSuccessAt ?? null, consecutiveFailures: action.consecutiveFailures ?? 0, cachedObservations: action.cachedObservations ?? state.observations.length, cacheState: action.cacheState ?? (state.observations.length ? 'AVAILABLE' : 'EMPTY') } }
+  if (action.type === 'SET_SOURCE_HEALTH') return { ...state, sourceHealth: action.health }
+  if (action.type === 'SET_HEALTH') return { ...state, systemState: action.systemState ?? state.systemState, feedHealthSummary: { configuredSources: action.configuredSources, state: action.state, healthy: action.healthy ?? (action.state === 'HEALTHY' ? 1 : 0), degraded: action.degraded ?? (action.state === 'DEGRADED' || action.state === 'UNKNOWN' ? 1 : 0), offline: action.offline ?? (action.state === 'OFFLINE' ? 1 : 0), error: action.error ?? null, lastAttemptAt: action.lastAttemptAt ?? null, lastSuccessAt: action.lastSuccessAt ?? null, consecutiveFailures: action.consecutiveFailures ?? 0, cachedObservations: action.cachedObservations ?? state.observations.length, cacheState: action.cacheState ?? (state.observations.length ? 'AVAILABLE' : 'EMPTY') } }
   if (action.type === 'SET_LAYER_ENABLED') return { ...state, enabledLayers: new Set([...state.enabledLayers, action.id]) }
   const key = action.type === 'TOGGLE_LAYER' ? 'enabledLayers' : 'pinnedObservations'
   const values = new Set(state[key]); values.has(action.id) ? values.delete(action.id) : values.add(action.id)
@@ -43,14 +46,16 @@ export function monitorReducer(state: MonitorState, action: MonitorAction): Moni
 export function filteredObservations(state: MonitorState, now = Date.now()): EventObservation[] {
   const rangeHours = { '1H': 1, '6H': 6, '24H': 24, '7D': 168, 'ALL': Infinity }[state.filters.timeRange]
   return state.observations.filter((item) => {
-    if (!state.enabledLayers.has('earthquakes') || item.event_type !== 'EARTHQUAKE') return false
+    if (item.event_type === 'EARTHQUAKE' && !state.enabledLayers.has('earthquakes')) return false
+    if (item.event_type === 'WEATHER_ALERT' && (!state.enabledLayers.has('weather') || item.freshness_state === 'STALE')) return false
+    if (!['EARTHQUAKE', 'WEATHER_ALERT'].includes(item.event_type)) return false
     if (state.filters.source !== 'ALL' && item.source_id !== state.filters.source) return false
     if (state.filters.freshness !== 'ALL' && item.freshness_state !== state.filters.freshness) return false
     if (state.filters.confidence === 'KNOWN' && item.confidence === null) return false
     if (state.filters.confidence === 'UNKNOWN' && item.confidence !== null) return false
     if (now - Date.parse(item.observed_at) > rangeHours * 3_600_000) return false
     const magnitude = typeof item.properties.magnitude === 'number' ? item.properties.magnitude : null
-    return state.filters.minimumMagnitude === 'ALL' || (magnitude !== null && magnitude >= Number(state.filters.minimumMagnitude))
+    return item.event_type !== 'EARTHQUAKE' || state.filters.minimumMagnitude === 'ALL' || (magnitude !== null && magnitude >= Number(state.filters.minimumMagnitude))
   })
 }
 

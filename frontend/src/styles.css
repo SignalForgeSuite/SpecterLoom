@@ -385,3 +385,9 @@ button, input { font: inherit; }
 .source-status-card dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
 .source-status-card dt { color:#94a3b8; font-size:.7rem; letter-spacing:.12em; }
 .source-status-card dd { margin:.25rem 0; font-weight:700; }
+.weather-polygons { position:absolute; inset:0; z-index:3; overflow:visible; pointer-events:none }
+.weather-polygon { fill:rgba(75,116,128,.22); stroke:#7aa7b3; stroke-width:1.5; vector-effect:non-scaling-stroke; pointer-events:all; cursor:pointer }
+.weather-polygon.severity-moderate { fill:rgba(180,147,75,.24); stroke:#c7a75d }
+.weather-polygon.severity-severe { fill:rgba(184,101,65,.26); stroke:#d27d58 }
+.weather-polygon.severity-extreme { fill:rgba(151,72,79,.3); stroke:#c76570 }
+.weather-polygon[data-selected="true"] { fill-opacity:.55; stroke:#fff; stroke-width:3 }
