@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { longitudeBounds, longitudeToWorld, nearestWrappedWorldX } = require('../.test-build/monitor/projection.js')
+const { geographicToCartesian, longitudeBounds, longitudeToWorld, nearestWrappedWorldX } = require('../.test-build/monitor/projection.js')
 
 test('antimeridian observations fit the short longitude arc', () => {
   const bounds = longitudeBounds([179, -179, 178])
@@ -17,4 +17,13 @@ test('marker projection uses the world copy nearest a panned antimeridian view',
   const centerX = longitudeToWorld(179, worldSize)
   const markerX = nearestWrappedWorldX(-179, centerX, worldSize)
   assert.ok(Math.abs(markerX - centerX) < 6)
+})
+
+test('globe projection preserves known California and Japan hemispheres', () => {
+  const california = geographicToCartesian(-119.4, 36.8, 100)
+  const japan = geographicToCartesian(138.2, 36.2, 100)
+  assert.ok(california.y > 0 && california.z > 0, 'California is north and on the renderer west hemisphere')
+  assert.ok(japan.y > 0 && japan.z < 0, 'Japan is north and on the renderer east hemisphere')
+  assert.ok(Math.abs(Math.hypot(california.x, california.y, california.z) - 100) < 1e-9)
+  assert.ok(Math.abs(Math.hypot(japan.x, japan.y, japan.z) - 100) < 1e-9)
 })

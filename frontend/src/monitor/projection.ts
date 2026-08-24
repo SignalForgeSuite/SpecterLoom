@@ -9,6 +9,13 @@ export const latitudeToWorld = (latitude: number, worldSize: number) => {
 export const worldToLongitude = (x: number, worldSize: number) => x / worldSize * 360 - 180
 export const worldToLatitude = (y: number, worldSize: number) => 180 / Math.PI * Math.atan(Math.sinh(Math.PI * (1 - 2 * y / worldSize)))
 
+/** WGS 84 longitude/latitude to the globe renderer's right-handed Cartesian space. */
+export const geographicToCartesian = (longitude: number, latitude: number, radius: number) => {
+  const phi = (90 - latitude) * Math.PI / 180
+  const theta = (longitude + 180) * Math.PI / 180
+  return { x: -radius * Math.sin(phi) * Math.cos(theta), y: radius * Math.cos(phi), z: radius * Math.sin(phi) * Math.sin(theta) }
+}
+
 export function nearestWrappedWorldX(longitude: number, centerX: number, worldSize: number): number {
   const base = longitudeToWorld(longitude, worldSize)
   return base + Math.round((centerX - base) / worldSize) * worldSize
