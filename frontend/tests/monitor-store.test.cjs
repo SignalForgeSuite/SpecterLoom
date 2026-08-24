@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { initialMonitorState, monitorReducer, sortedObservations } = require('../.test-build/monitor/store.js')
+const { initialMonitorState, monitorReducer, sortedObservations, sourceDisplayName } = require('../.test-build/monitor/store.js')
 
 const observation = (id, observed_at) => ({ id, observed_at, retrieved_at: '2026-01-01T00:00:00Z' })
 
@@ -106,4 +106,18 @@ test('power outages use shared filters, impact threshold, lifecycle, and geometr
   assert.equal(active.geometry, null)
   assert.deepEqual(filteredObservations({ ...state, filters: { ...state.filters, minimumCustomersAffected: '10000' } }, Date.parse('2026-08-24T12:00:00Z')), [])
   assert.deepEqual(filteredObservations({ ...state, filters: { ...state.filters, outageStatus: 'RESTORED' } }, Date.parse('2026-08-24T12:00:00Z')).map(item => item.id), ['restored'])
+})
+
+test('source diagnostics preserve independent attribution without cross-source contamination', () => {
+  const diagnostics = [
+    { sourceId: 'usgs-earthquake', name: 'USGS', status: 'HEALTHY', error: null, cacheStatus: 'CURRENT', lastSuccessAt: '2026-08-24T20:00:00Z' },
+    { sourceId: 'hydro-quebec-outages', name: 'Hydro-Québec — interruptions de service', status: 'DEGRADED', error: '404 marker unavailable', cacheStatus: 'AVAILABLE', lastSuccessAt: '2026-08-24T19:00:00Z' },
+  ]
+  const next = monitorReducer(initialMonitorState, { type: 'SET_SOURCE_DIAGNOSTICS', diagnostics })
+  assert.equal(next.sourceDiagnostics[0].status, 'HEALTHY')
+  assert.equal(next.sourceDiagnostics[0].error, null)
+  assert.equal(next.sourceDiagnostics[1].sourceId, 'hydro-quebec-outages')
+  assert.match(next.sourceDiagnostics[1].error, /404/)
+  assert.equal(sourceDisplayName(next.sourceDiagnostics[1].name), 'HYDRO-QUÉBEC POWER')
+  assert.notEqual(sourceDisplayName(next.sourceDiagnostics[1].name), 'USGS')
 })

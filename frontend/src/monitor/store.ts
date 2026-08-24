@@ -23,8 +23,11 @@ export interface MonitorState {
   feedHealthSummary: { configuredSources: number; state: FeedHealthState; healthy: number; degraded: number; offline: number; error: string | null; lastAttemptAt: string | null; lastSuccessAt: string | null; consecutiveFailures: number; cachedObservations: number; cacheState: 'CURRENT' | 'AVAILABLE' | 'EMPTY' }
   systemState: SystemState
   sourceHealth: Record<string, FeedHealthState>
+  sourceDiagnostics: SourceDiagnostic[]
   projection: '2D' | 'ABSTRACT_3D' | 'GLOBE'
 }
+export interface SourceDiagnostic { sourceId: string; name: string; status: FeedHealthState; error: string | null; cacheStatus: 'CURRENT' | 'AVAILABLE' | 'EMPTY'; lastSuccessAt: string | null }
+export function sourceDisplayName(name: string): string { return name.toUpperCase().replace(' — INTERRUPTIONS DE SERVICE', ' POWER') }
 export type MonitorAction =
   | { type: 'SET_FILTER'; key: keyof MonitorFilters; value: string }
   | { type: 'SELECT'; id: string | null }
@@ -35,11 +38,12 @@ export type MonitorAction =
   | { type: 'TOGGLE_PIN'; id: string }
   | { type: 'SET_HEALTH'; configuredSources: number; state: FeedHealthState; systemState?: SystemState; healthy?: number; degraded?: number; offline?: number; error?: string | null; lastAttemptAt?: string | null; lastSuccessAt?: string | null; consecutiveFailures?: number; cachedObservations?: number; cacheState?: 'CURRENT' | 'AVAILABLE' | 'EMPTY' }
   | { type: 'SET_SOURCE_HEALTH'; health: Record<string, FeedHealthState> }
+  | { type: 'SET_SOURCE_DIAGNOSTICS'; diagnostics: SourceDiagnostic[] }
 
 export const initialMonitorState: MonitorState = {
   observations: [], selectedObservationId: null, enabledLayers: new Set(),
   filters: { region: 'ALL', source: 'ALL', verification: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL', weatherSeverity: 'ALL', weatherUrgency: 'ALL', weatherCertainty: 'ALL', minimumCustomersAffected: 'ALL', outageStatus: 'ACTIVE' },
-  pinnedObservations: new Set(), sourceHealth: {}, feedHealthSummary: { configuredSources: 0, state: 'UNKNOWN', healthy: 0, degraded: 0, offline: 0, error: null, lastAttemptAt: null, lastSuccessAt: null, consecutiveFailures: 0, cachedObservations: 0, cacheState: 'EMPTY' }, systemState: 'DEGRADED', projection: '2D',
+  pinnedObservations: new Set(), sourceHealth: {}, sourceDiagnostics: [], feedHealthSummary: { configuredSources: 0, state: 'UNKNOWN', healthy: 0, degraded: 0, offline: 0, error: null, lastAttemptAt: null, lastSuccessAt: null, consecutiveFailures: 0, cachedObservations: 0, cacheState: 'EMPTY' }, systemState: 'DEGRADED', projection: '2D',
 }
 
 export function monitorReducer(state: MonitorState, action: MonitorAction): MonitorState {
@@ -48,6 +52,7 @@ export function monitorReducer(state: MonitorState, action: MonitorAction): Moni
   if (action.type === 'SET_PROJECTION') return { ...state, projection: action.projection }
   if (action.type === 'SET_OBSERVATIONS') return { ...state, observations: action.observations, selectedObservationId: action.observations.some((item) => item.id === state.selectedObservationId) ? state.selectedObservationId : null }
   if (action.type === 'SET_SOURCE_HEALTH') return { ...state, sourceHealth: action.health }
+  if (action.type === 'SET_SOURCE_DIAGNOSTICS') return { ...state, sourceDiagnostics: action.diagnostics }
   if (action.type === 'SET_HEALTH') return { ...state, systemState: action.systemState ?? state.systemState, feedHealthSummary: { configuredSources: action.configuredSources, state: action.state, healthy: action.healthy ?? (action.state === 'HEALTHY' ? 1 : 0), degraded: action.degraded ?? (action.state === 'DEGRADED' || action.state === 'UNKNOWN' ? 1 : 0), offline: action.offline ?? (action.state === 'OFFLINE' ? 1 : 0), error: action.error ?? null, lastAttemptAt: action.lastAttemptAt ?? null, lastSuccessAt: action.lastSuccessAt ?? null, consecutiveFailures: action.consecutiveFailures ?? 0, cachedObservations: action.cachedObservations ?? state.observations.length, cacheState: action.cacheState ?? (state.observations.length ? 'AVAILABLE' : 'EMPTY') } }
   if (action.type === 'SET_LAYER_ENABLED') return { ...state, enabledLayers: new Set([...state.enabledLayers, action.id]) }
   const key = action.type === 'TOGGLE_LAYER' ? 'enabledLayers' : 'pinnedObservations'
