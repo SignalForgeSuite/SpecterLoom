@@ -1,7 +1,17 @@
 import type { EventObservation, FeedHealthState, FreshnessState, SystemState } from '../core/contracts'
 
-export type MonitorTimeRange = '1H' | '6H' | '24H' | '7D' | 'ALL'
-export interface MonitorFilters { region: string; source: string; confidence: 'ALL' | 'KNOWN' | 'UNKNOWN'; freshness: 'ALL' | FreshnessState; timeRange: MonitorTimeRange; minimumMagnitude: 'ALL' | '2.5' | '4.0' | '5.0' }
+export type MonitorTimeRange = '1H' | '6H' | '12H' | '24H' | '72H' | '7D' | 'ALL'
+export interface MonitorFilters {
+  region: string
+  source: string
+  verification: 'ALL' | EventObservation['verification_state']
+  freshness: 'ALL' | FreshnessState
+  timeRange: MonitorTimeRange
+  minimumMagnitude: 'ALL' | '1' | '2' | '3' | '4' | '5' | '6'
+  weatherSeverity: string
+  weatherUrgency: string
+  weatherCertainty: string
+}
 export interface MonitorState {
   observations: EventObservation[]
   selectedObservationId: string | null
@@ -26,7 +36,7 @@ export type MonitorAction =
 
 export const initialMonitorState: MonitorState = {
   observations: [], selectedObservationId: null, enabledLayers: new Set(),
-  filters: { region: 'ALL', source: 'ALL', confidence: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL' },
+  filters: { region: 'ALL', source: 'ALL', verification: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL', weatherSeverity: 'ALL', weatherUrgency: 'ALL', weatherCertainty: 'ALL' },
   pinnedObservations: new Set(), sourceHealth: {}, feedHealthSummary: { configuredSources: 0, state: 'UNKNOWN', healthy: 0, degraded: 0, offline: 0, error: null, lastAttemptAt: null, lastSuccessAt: null, consecutiveFailures: 0, cachedObservations: 0, cacheState: 'EMPTY' }, systemState: 'DEGRADED', projection: '2D',
 }
 
@@ -44,18 +54,24 @@ export function monitorReducer(state: MonitorState, action: MonitorAction): Moni
 }
 
 export function filteredObservations(state: MonitorState, now = Date.now()): EventObservation[] {
-  const rangeHours = { '1H': 1, '6H': 6, '24H': 24, '7D': 168, 'ALL': Infinity }[state.filters.timeRange]
+  const rangeHours = { '1H': 1, '6H': 6, '12H': 12, '24H': 24, '72H': 72, '7D': 168, 'ALL': Infinity }[state.filters.timeRange]
   return state.observations.filter((item) => {
     if (item.event_type === 'EARTHQUAKE' && !state.enabledLayers.has('earthquakes')) return false
-    if (item.event_type === 'WEATHER_ALERT' && (!state.enabledLayers.has('weather') || item.freshness_state === 'STALE')) return false
+    if (item.event_type === 'WEATHER_ALERT' && !state.enabledLayers.has('weather')) return false
     if (!['EARTHQUAKE', 'WEATHER_ALERT'].includes(item.event_type)) return false
     if (state.filters.source !== 'ALL' && item.source_id !== state.filters.source) return false
     if (state.filters.freshness !== 'ALL' && item.freshness_state !== state.filters.freshness) return false
-    if (state.filters.confidence === 'KNOWN' && item.confidence === null) return false
-    if (state.filters.confidence === 'UNKNOWN' && item.confidence !== null) return false
-    if (now - Date.parse(item.observed_at) > rangeHours * 3_600_000) return false
+    if (state.filters.verification !== 'ALL' && item.verification_state !== state.filters.verification) return false
+    const observedAt = Date.parse(item.observed_at)
+    if (!Number.isFinite(observedAt) || now - observedAt > rangeHours * 3_600_000) return false
     const magnitude = typeof item.properties.magnitude === 'number' ? item.properties.magnitude : null
-    return item.event_type !== 'EARTHQUAKE' || state.filters.minimumMagnitude === 'ALL' || (magnitude !== null && magnitude >= Number(state.filters.minimumMagnitude))
+    if (item.event_type === 'EARTHQUAKE' && state.filters.minimumMagnitude !== 'ALL' && (magnitude === null || magnitude < Number(state.filters.minimumMagnitude))) return false
+    if (item.event_type === 'WEATHER_ALERT') {
+      if (state.filters.weatherSeverity !== 'ALL' && (item.severity ?? 'Unknown') !== state.filters.weatherSeverity) return false
+      if (state.filters.weatherUrgency !== 'ALL' && String(item.properties.urgency ?? 'Unknown') !== state.filters.weatherUrgency) return false
+      if (state.filters.weatherCertainty !== 'ALL' && String(item.properties.certainty ?? 'Unknown') !== state.filters.weatherCertainty) return false
+    }
+    return true
   })
 }
 
