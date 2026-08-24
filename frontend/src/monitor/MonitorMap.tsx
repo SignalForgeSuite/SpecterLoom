@@ -3,16 +3,7 @@ import ForceGraph3D from 'react-force-graph-3d'
 import { useMonitor } from './MonitorContext'
 import { filteredObservations } from './store'
 import type { EventObservation } from '../core/contracts'
-
-const TILE_SIZE = 256
-const clampLatitude = (latitude: number) => Math.max(-85.0511, Math.min(85.0511, latitude))
-const longitudeToWorld = (longitude: number, worldSize: number) => ((longitude + 180) / 360) * worldSize
-const latitudeToWorld = (latitude: number, worldSize: number) => {
-  const sin = Math.sin(clampLatitude(latitude) * Math.PI / 180)
-  return (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * worldSize
-}
-const worldToLongitude = (x: number, worldSize: number) => x / worldSize * 360 - 180
-const worldToLatitude = (y: number, worldSize: number) => 180 / Math.PI * Math.atan(Math.sinh(Math.PI * (1 - 2 * y / worldSize)))
+import { latitudeToWorld, longitudeBounds, longitudeToWorld, nearestWrappedWorldX, TILE_SIZE, worldToLatitude, worldToLongitude } from './projection'
 const markerRadius = (item: EventObservation) => Math.min(13, Math.max(5, 5 + (typeof item.properties.magnitude === 'number' ? item.properties.magnitude : 0)))
 
 class ProjectionErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -44,8 +35,9 @@ function Map2D({ observations, selectedId, onSelect, controllerRef }: Projection
     const latitudes = observations.map(item => item.latitude!).filter(Number.isFinite)
     const longitudes = observations.map(item => item.longitude!).filter(Number.isFinite)
     const latitude = (Math.min(...latitudes) + Math.max(...latitudes)) / 2
-    const longitude = (Math.min(...longitudes) + Math.max(...longitudes)) / 2
-    const span = Math.max(Math.max(...latitudes) - Math.min(...latitudes), (Math.max(...longitudes) - Math.min(...longitudes)) / 2, 1)
+    const longitudeArc = longitudeBounds(longitudes)
+    const longitude = longitudeArc.center
+    const span = Math.max(Math.max(...latitudes) - Math.min(...latitudes), longitudeArc.span / 2, 1)
     setView({ latitude, longitude, zoom: Math.max(1, Math.min(6, Math.floor(Math.log2(300 / span)))) })
   }, [observations])
   useEffect(() => { controllerRef.current = { zoomIn: () => updateZoom(1), zoomOut: () => updateZoom(-1), fit }; return () => { controllerRef.current = null } }, [controllerRef, fit, updateZoom])
@@ -72,7 +64,7 @@ function Map2D({ observations, selectedId, onSelect, controllerRef }: Projection
   return <div ref={ref} className="geo-stage map-2d-stage" aria-label="Interactive OpenStreetMap earthquake map" onWheel={(event: WheelEvent<HTMLDivElement>) => { event.preventDefault(); updateZoom(event.deltaY < 0 ? 1 : -1) }} onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }) }} onPointerMove={pointerMove} onPointerUp={event => { pointers.current.delete(event.pointerId); gesture.current = null }} onPointerCancel={event => { pointers.current.delete(event.pointerId); gesture.current = null }}>
     <div className="map-tile-layer" aria-hidden="true">{tiles.map(tile => <img key={tile.key} src={`https://tile.openstreetmap.org/${view.zoom}/${tile.wrappedX}/${tile.y}.png`} alt="" draggable={false} onError={() => setTileFailed(true)} style={{ left: tile.x * TILE_SIZE - centerX + size.width / 2, top: tile.y * TILE_SIZE - centerY + size.height / 2 }} />)}</div>
     {tileFailed && <div className="base-layer-warning" role="status">MAP BASE LAYER UNAVAILABLE · OBSERVATIONS REMAIN INTERACTIVE</div>}
-    {observations.map(item => { const left = longitudeToWorld(item.longitude!, worldSize) - centerX + size.width / 2; const top = latitudeToWorld(item.latitude!, worldSize) - centerY + size.height / 2; const selected = item.id === selectedId; return <button key={item.id} type="button" className={`geo-marker ${item.freshness_state === 'OFFLINE_CACHE' || item.cache_state === 'AVAILABLE' ? 'cached-marker' : ''}`} data-selected={selected} style={{ left, top, width: markerRadius(item) * 2, height: markerRadius(item) * 2 }} title={item.label} aria-label={`Select earthquake: ${item.label}`} onPointerDown={event => event.stopPropagation()} onClick={() => onSelect(item.id)} /> })}
+    {observations.map(item => { const left = nearestWrappedWorldX(item.longitude!, centerX, worldSize) - centerX + size.width / 2; const top = latitudeToWorld(item.latitude!, worldSize) - centerY + size.height / 2; const selected = item.id === selectedId; return <button key={item.id} type="button" className={`geo-marker ${item.freshness_state === 'OFFLINE_CACHE' || item.cache_state === 'AVAILABLE' ? 'cached-marker' : ''}`} data-selected={selected} style={{ left, top, width: markerRadius(item) * 2, height: markerRadius(item) * 2 }} title={item.label} aria-label={`Select earthquake: ${item.label}`} onPointerDown={event => event.stopPropagation()} onClick={() => onSelect(item.id)} /> })}
     <a className="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · Data: USGS</a>
   </div>
 }
