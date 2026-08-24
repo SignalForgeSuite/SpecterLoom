@@ -12,6 +12,7 @@ from ..adapters.usgs_earthquake import USGSEarthquakeAdapter, USGS_FEED_URL
 from ..adapters.nws_alerts import NWSAlertsAdapter, NWS_ALERTS_URL
 from ..adapters.firms_thermal import FirmsThermalAdapter, FIRMS_BASE_URL
 from ..adapters.hydro_quebec_outages import HydroQuebecOutageAdapter, HYDRO_QUEBEC_OUTAGES_URL
+from ..adapters.drivebc_open511 import DriveBCOpen511Adapter, DRIVEBC_OPEN511_URL
 from ..api.auth import current_user
 from ..database import get_db
 from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, SystemState, User
@@ -22,6 +23,7 @@ from ..services.usgs_earthquakes import list_observations, refresh_usgs
 from ..services.nws_alerts import refresh_nws
 from ..services.firms_thermal import refresh_firms
 from ..services.hydro_quebec_outages import refresh_outages
+from ..services.drivebc_transport import refresh_transport
 
 router = APIRouter(tags=["monitor"], dependencies=[Depends(current_user)])
 
@@ -55,7 +57,7 @@ class MonitorStatusRead(BaseModel):
     cached_observations: int; cache_state: CacheState; last_success_at: datetime | None
 
 
-SOURCES = {USGSEarthquakeAdapter.metadata.id: (USGSEarthquakeAdapter.metadata, USGS_FEED_URL), NWSAlertsAdapter.metadata.id: (NWSAlertsAdapter.metadata, NWS_ALERTS_URL), FirmsThermalAdapter.metadata.id: (FirmsThermalAdapter.metadata, FIRMS_BASE_URL), HydroQuebecOutageAdapter.metadata.id: (HydroQuebecOutageAdapter.metadata, HYDRO_QUEBEC_OUTAGES_URL)}
+SOURCES = {USGSEarthquakeAdapter.metadata.id: (USGSEarthquakeAdapter.metadata, USGS_FEED_URL), NWSAlertsAdapter.metadata.id: (NWSAlertsAdapter.metadata, NWS_ALERTS_URL), FirmsThermalAdapter.metadata.id: (FirmsThermalAdapter.metadata, FIRMS_BASE_URL), HydroQuebecOutageAdapter.metadata.id: (HydroQuebecOutageAdapter.metadata, HYDRO_QUEBEC_OUTAGES_URL), DriveBCOpen511Adapter.metadata.id: (DriveBCOpen511Adapter.metadata, DRIVEBC_OPEN511_URL)}
 
 def _source(metadata: Any, feed_url: str) -> SourceRead:
     values = {key: getattr(metadata, key) for key in SourceRead.model_fields if key not in {"feed_url", "configured"}}
@@ -154,6 +156,14 @@ async def refresh_power_outages(session: Session = Depends(get_db), _user: User 
         cached = len([item for item in list_observations(session) if item.source_id == "hydro-quebec-outages"])
         raise HTTPException(503, {"message": "Hydro-Québec refresh failed; cached outage history remains available and is not live.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
     return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
+
+@router.post("/sources/drivebc-open511/refresh")
+async def refresh_road_transport(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> dict[str, Any]:
+    try: created, updated, health = await refresh_transport(session)
+    except Exception as exc:
+        cached = len([item for item in list_observations(session) if item.source_id == "drivebc-open511"])
+        raise HTTPException(503, {"message":"DriveBC refresh failed; cached road events remain available.", "cached_observations":cached, "cause":str(exc)[:200]}) from exc
+    return {"source_id":health.source_id, "health":health.status.value, "created":created, "updated":updated, "observations":len(list_observations(session))}
 
 
 @router.post("/monitor/observations/{observation_id}/handoff", response_model=ObservationHandoffRead)

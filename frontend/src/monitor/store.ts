@@ -13,6 +13,10 @@ export interface MonitorFilters {
   weatherCertainty: string
   minimumCustomersAffected: 'ALL' | '100' | '1000' | '10000' | '50000'
   outageStatus: string
+  transportEventType: string
+  transportStatus: string
+  transportSeverity: string
+  roadRegion: string
 }
 export interface MonitorState {
   observations: EventObservation[]
@@ -42,7 +46,7 @@ export type MonitorAction =
 
 export const initialMonitorState: MonitorState = {
   observations: [], selectedObservationId: null, enabledLayers: new Set(),
-  filters: { region: 'ALL', source: 'ALL', verification: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL', weatherSeverity: 'ALL', weatherUrgency: 'ALL', weatherCertainty: 'ALL', minimumCustomersAffected: 'ALL', outageStatus: 'ACTIVE' },
+  filters: { region: 'ALL', source: 'ALL', verification: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL', weatherSeverity: 'ALL', weatherUrgency: 'ALL', weatherCertainty: 'ALL', minimumCustomersAffected: 'ALL', outageStatus: 'ACTIVE', transportEventType: 'ALL', transportStatus: 'ACTIVE', transportSeverity: 'ALL', roadRegion: 'ALL' },
   pinnedObservations: new Set(), sourceHealth: {}, sourceDiagnostics: [], feedHealthSummary: { configuredSources: 0, state: 'UNKNOWN', healthy: 0, degraded: 0, offline: 0, error: null, lastAttemptAt: null, lastSuccessAt: null, consecutiveFailures: 0, cachedObservations: 0, cacheState: 'EMPTY' }, systemState: 'DEGRADED', projection: '2D',
 }
 
@@ -67,7 +71,9 @@ export function filteredObservations(state: MonitorState, now = Date.now()): Eve
     if (item.event_type === 'WEATHER_ALERT' && !state.enabledLayers.has('weather')) return false
     if (item.event_type === 'THERMAL_DETECTION' && !state.enabledLayers.has('wildfires')) return false
     if (item.event_type === 'POWER_OUTAGE' && !state.enabledLayers.has('power')) return false
-    if (!['EARTHQUAKE', 'WEATHER_ALERT', 'THERMAL_DETECTION', 'POWER_OUTAGE'].includes(item.event_type)) return false
+    const transport = ['ROAD_CLOSURE','TRAFFIC_INCIDENT','CONSTRUCTION','HAZARD','MAJOR_DELAY','TRANSIT_DISRUPTION'].includes(item.event_type)
+    if (transport && !state.enabledLayers.has('roads')) return false
+    if (!['EARTHQUAKE', 'WEATHER_ALERT', 'THERMAL_DETECTION', 'POWER_OUTAGE'].includes(item.event_type) && !transport) return false
     if (state.filters.source !== 'ALL' && item.source_id !== state.filters.source) return false
     if (state.filters.freshness !== 'ALL' && item.freshness_state !== state.filters.freshness) return false
     if (state.filters.verification !== 'ALL' && item.verification_state !== state.filters.verification) return false
@@ -85,6 +91,12 @@ export function filteredObservations(state: MonitorState, now = Date.now()): Eve
       const affected = typeof item.properties.customers_affected === 'number' ? item.properties.customers_affected : null
       if (state.filters.minimumCustomersAffected !== 'ALL' && affected !== null && affected < Number(state.filters.minimumCustomersAffected)) return false
       if (state.filters.minimumCustomersAffected !== 'ALL' && affected === null) return false
+    }
+    if (transport) {
+      if (state.filters.transportEventType !== 'ALL' && item.event_type !== state.filters.transportEventType) return false
+      if (state.filters.transportStatus !== 'ALL' && item.status !== state.filters.transportStatus) return false
+      if (state.filters.transportSeverity !== 'ALL' && (item.severity ?? 'UNKNOWN') !== state.filters.transportSeverity) return false
+      if (state.filters.roadRegion !== 'ALL' && String(item.properties.area ?? 'UNKNOWN') !== state.filters.roadRegion) return false
     }
     return true
   })

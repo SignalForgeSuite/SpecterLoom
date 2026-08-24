@@ -391,3 +391,5 @@ button, input { font: inherit; }
 .weather-polygon.severity-severe { fill:rgba(184,101,65,.26); stroke:#d27d58 }
 .weather-polygon.severity-extreme { fill:rgba(151,72,79,.3); stroke:#c76570 }
 .weather-polygon[data-selected="true"] { fill-opacity:.55; stroke:#fff; stroke-width:3 }
+.transport-line { fill:none; stroke:#e2a44f; stroke-width:3; opacity:.78; pointer-events:stroke; cursor:pointer; vector-effect:non-scaling-stroke }
+.transport-line:hover,.transport-line[data-selected="true"] { stroke:#fff0ba; stroke-width:5; opacity:1 }
