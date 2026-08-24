@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..adapters.usgs_earthquake import USGSEarthquakeAdapter, USGS_FEED_URL
 from ..adapters.nws_alerts import NWSAlertsAdapter, NWS_ALERTS_URL
 from ..adapters.firms_thermal import FirmsThermalAdapter, FIRMS_BASE_URL
+from ..adapters.hydro_quebec_outages import HydroQuebecOutageAdapter, HYDRO_QUEBEC_OUTAGES_URL
 from ..api.auth import current_user
 from ..database import get_db
 from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, SystemState, User
@@ -20,6 +21,7 @@ from ..services.observation_handoff import preserve_observation
 from ..services.usgs_earthquakes import list_observations, refresh_usgs
 from ..services.nws_alerts import refresh_nws
 from ..services.firms_thermal import refresh_firms
+from ..services.hydro_quebec_outages import refresh_outages
 
 router = APIRouter(tags=["monitor"], dependencies=[Depends(current_user)])
 
@@ -35,6 +37,7 @@ class HealthRead(BaseModel):
     source_id: str; status: FeedHealthState; last_attempt_at: datetime | None = None
     last_success_at: datetime | None = None; last_failure_at: datetime | None = None
     consecutive_failures: int = 0; last_error: str | None = None
+    fetched_record_count: int = 0; cache_status: CacheState = CacheState.EMPTY; geographic_coverage: str | None = None
 
 
 class ObservationRead(BaseModel):
@@ -52,7 +55,7 @@ class MonitorStatusRead(BaseModel):
     cached_observations: int; cache_state: CacheState; last_success_at: datetime | None
 
 
-SOURCES = {USGSEarthquakeAdapter.metadata.id: (USGSEarthquakeAdapter.metadata, USGS_FEED_URL), NWSAlertsAdapter.metadata.id: (NWSAlertsAdapter.metadata, NWS_ALERTS_URL), FirmsThermalAdapter.metadata.id: (FirmsThermalAdapter.metadata, FIRMS_BASE_URL)}
+SOURCES = {USGSEarthquakeAdapter.metadata.id: (USGSEarthquakeAdapter.metadata, USGS_FEED_URL), NWSAlertsAdapter.metadata.id: (NWSAlertsAdapter.metadata, NWS_ALERTS_URL), FirmsThermalAdapter.metadata.id: (FirmsThermalAdapter.metadata, FIRMS_BASE_URL), HydroQuebecOutageAdapter.metadata.id: (HydroQuebecOutageAdapter.metadata, HYDRO_QUEBEC_OUTAGES_URL)}
 
 def _source(metadata: Any, feed_url: str) -> SourceRead:
     values = {key: getattr(metadata, key) for key in SourceRead.model_fields if key not in {"feed_url", "configured"}}
@@ -60,9 +63,10 @@ def _source(metadata: Any, feed_url: str) -> SourceRead:
     return SourceRead(**values, configured=configured, feed_url=feed_url)
 
 
-def _health_read(record: FeedHealth | None, source_id: str) -> HealthRead:
-    if record is None: return HealthRead(source_id=source_id, status=FeedHealthState.UNKNOWN)
-    return HealthRead.model_validate({column: getattr(record, column) for column in HealthRead.model_fields})
+def _health_read(record: FeedHealth | None, source_id: str, session: Session) -> HealthRead:
+    count = len([item for item in list_observations(session) if item.source_id == source_id])
+    values = {column: getattr(record, column) for column in ("source_id", "status", "last_attempt_at", "last_success_at", "last_failure_at", "consecutive_failures", "last_error")} if record else {"source_id":source_id, "status":FeedHealthState.UNKNOWN}
+    return HealthRead(**values, fetched_record_count=count, cache_status=CacheState.AVAILABLE if count and (not record or record.status != FeedHealthState.HEALTHY) else CacheState.CURRENT if count else CacheState.EMPTY, geographic_coverage=SOURCES[source_id][0].geography)
 
 
 def _json(value: str | None, fallback: Any) -> Any:
@@ -92,7 +96,7 @@ def sources(_user: User = Depends(current_user)) -> list[SourceRead]: return [_s
 @router.get("/sources/{source_id}/health", response_model=HealthRead)
 def source_health(source_id: str, session: Session = Depends(get_db), _user: User = Depends(current_user)) -> HealthRead:
     if source_id not in SOURCES: raise HTTPException(404, "Source not found")
-    return _health_read(session.get(FeedHealth, source_id), source_id)
+    return _health_read(session.get(FeedHealth, source_id), source_id, session)
 
 
 @router.get("/monitor/observations", response_model=list[ObservationRead])
@@ -140,6 +144,15 @@ async def refresh_thermal(session: Session = Depends(get_db), _user: User = Depe
     except Exception as exc:
         cached = len([item for item in list_observations(session) if item.source_id == "nasa-firms"])
         raise HTTPException(503, {"message": "FIRMS refresh unavailable; cached detections remain available.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
+    return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
+
+
+@router.post("/sources/hydro-quebec-outages/refresh")
+async def refresh_power_outages(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> dict[str, Any]:
+    try: created, updated, health = await refresh_outages(session)
+    except Exception as exc:
+        cached = len([item for item in list_observations(session) if item.source_id == "hydro-quebec-outages"])
+        raise HTTPException(503, {"message": "Hydro-Québec refresh failed; cached outage history remains available and is not live.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
     return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
 
 

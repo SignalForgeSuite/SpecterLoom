@@ -9,7 +9,7 @@ test('monitor starts with honest source-agnostic empty state', () => {
   assert.equal(initialMonitorState.selectedObservationId, null)
   assert.equal(initialMonitorState.feedHealthSummary.configuredSources, 0)
   assert.equal(initialMonitorState.feedHealthSummary.state, 'UNKNOWN')
-  assert.deepEqual(initialMonitorState.filters, { region: 'ALL', source: 'ALL', verification: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL', weatherSeverity: 'ALL', weatherUrgency: 'ALL', weatherCertainty: 'ALL' })
+  assert.deepEqual(initialMonitorState.filters, { region: 'ALL', source: 'ALL', verification: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL', weatherSeverity: 'ALL', weatherUrgency: 'ALL', weatherCertainty: 'ALL', minimumCustomersAffected: 'ALL', outageStatus: 'ACTIVE' })
 })
 
 test('filters update safely with no observations', () => {
@@ -93,4 +93,17 @@ test('thermal detections use shared layer/source/time/freshness filters without 
   const state = { ...initialMonitorState, observations: [fire], enabledLayers: new Set(['wildfires']), filters: { ...initialMonitorState.filters, source: 'nasa-firms', freshness: 'LIVE', timeRange: '1H', minimumMagnitude: '6', weatherSeverity: 'Extreme' } }
   assert.deepEqual(filteredObservations(state, Date.parse('2026-08-24T12:00:00Z')).map(item => item.id), ['fire'])
   assert.deepEqual(filteredObservations({ ...state, enabledLayers: new Set() }, Date.parse('2026-08-24T12:00:00Z')), [])
+})
+
+
+test('power outages use shared filters, impact threshold, lifecycle, and geometry truth', () => {
+  const { filteredObservations } = require('../.test-build/monitor/store.js')
+  const base = { observed_at: '2026-08-24T11:45:00Z', retrieved_at: '2026-08-24T11:46:00Z', event_type: 'POWER_OUTAGE', source_id: 'hydro-quebec-outages', freshness_state: 'LIVE', verification_state: 'SOURCE_REPORTED', latitude: null, longitude: null, geometry: null }
+  const active = { ...base, id: 'active', status: 'ACTIVE', properties: { customers_affected: 1200, affected_area: 'Québec' } }
+  const restored = { ...base, id: 'restored', status: 'RESTORED', properties: { customers_affected: 4000, affected_area: 'Laval' } }
+  const state = { ...initialMonitorState, observations: [active, restored], enabledLayers: new Set(['power']), filters: { ...initialMonitorState.filters, timeRange: '1H', source: 'hydro-quebec-outages', minimumCustomersAffected: '1000' } }
+  assert.deepEqual(filteredObservations(state, Date.parse('2026-08-24T12:00:00Z')).map(item => item.id), ['active'])
+  assert.equal(active.geometry, null)
+  assert.deepEqual(filteredObservations({ ...state, filters: { ...state.filters, minimumCustomersAffected: '10000' } }, Date.parse('2026-08-24T12:00:00Z')), [])
+  assert.deepEqual(filteredObservations({ ...state, filters: { ...state.filters, outageStatus: 'RESTORED' } }, Date.parse('2026-08-24T12:00:00Z')).map(item => item.id), ['restored'])
 })
