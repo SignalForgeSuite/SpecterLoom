@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Entity, EntityEvidence, EntityType, EventObservation, Evidence, EvidenceClass, Investigation, Relationship, RelationshipEvidence, utc_now
+from ..repositories import investigations
 from ..schemas import InvestigationCreate
 
 TRANSFORM_NAME = "MonitorObservationPreservation"
@@ -50,9 +51,7 @@ def preserve_observation(session: Session, observation: EventObservation, *, inv
     if investigation is None:
         if new_investigation is None:
             raise ValueError("A target investigation is required")
-        investigation = Investigation(name=new_investigation.name, target=new_investigation.target)
-        session.add(investigation)
-        session.flush()
+        investigation = investigations.create_pending(session, new_investigation)
 
     evidence_digest = hashlib.sha256(f"monitor:{observation.source_id}:{observation.source_record_id}".encode()).hexdigest()
     evidence = session.scalar(select(Evidence).where(

@@ -115,17 +115,23 @@ function InvestigationWorkspace() {
   }
 
   useEffect(() => {
-    const caseId = Number(new URLSearchParams(location.search).get('case'))
-    if (!Number.isInteger(caseId) || caseId < 1) return
     let active = true
-    setOpeningId(caseId)
-    getInvestigation(caseId).then((detail) => {
-      if (!active) return
-      setResult(detailAsResult(detail)); setInvestigationId(caseId); setActiveInvestigation(detail.investigation)
-      setSelectedEntity(detail.entities.find((entity) => entity.normalized_value.startsWith('monitor:')) ?? null)
-      setTransformStatus('SUCCESS'); setError(null)
-    }).catch((failure) => { if (active) { setTransformStatus('ERROR'); setError(failure instanceof Error ? failure.message : 'Investigation could not be opened') } }).finally(() => { if (active) setOpeningId(null) })
-    return () => { active = false }
+    let request = 0
+    const openRouteCase = () => {
+      const caseId = Number(new URLSearchParams(location.search).get('case'))
+      if (!Number.isInteger(caseId) || caseId < 1) return
+      const currentRequest = ++request
+      setOpeningId(caseId)
+      getInvestigation(caseId).then((detail) => {
+        if (!active || currentRequest !== request) return
+        setResult(detailAsResult(detail)); setInvestigationId(detail.investigation.id); setActiveInvestigation(detail.investigation)
+        setSelectedEntity(detail.entities.find((entity) => entity.normalized_value.startsWith('monitor:')) ?? null)
+        setTransformStatus('SUCCESS'); setError(null)
+      }).catch((failure) => { if (active && currentRequest === request) { setTransformStatus('ERROR'); setError(failure instanceof Error ? failure.message : 'Investigation could not be opened') } }).finally(() => { if (active && currentRequest === request) setOpeningId(null) })
+    }
+    openRouteCase()
+    addEventListener('popstate', openRouteCase)
+    return () => { active = false; removeEventListener('popstate', openRouteCase) }
   }, [])
 
   const runEntityTransform = async (transformId: TransformId) => {

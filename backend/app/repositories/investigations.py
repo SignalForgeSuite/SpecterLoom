@@ -5,10 +5,17 @@ from .. import models, schemas
 
 
 def create(session: Session, data: schemas.InvestigationCreate) -> models.Investigation:
-    investigation = models.Investigation(name=data.name, target=data.target)
-    session.add(investigation)
+    investigation = create_pending(session, data)
     session.commit()
     session.refresh(investigation)
+    return investigation
+
+
+def create_pending(session: Session, data: schemas.InvestigationCreate) -> models.Investigation:
+    """Create a case in the caller's transaction without selecting an existing case."""
+    investigation = models.Investigation(name=data.name, target=data.target)
+    session.add(investigation)
+    session.flush()
     return investigation
 
 
