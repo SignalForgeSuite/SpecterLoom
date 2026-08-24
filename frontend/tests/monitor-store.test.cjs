@@ -86,3 +86,11 @@ test('time range uses canonical observed_at and composes with freshness', () => 
   assert.deepEqual(filteredObservations(state, Date.parse('2026-08-24T12:00:01Z')), [])
   assert.equal(filteredObservations({ ...state, filters: { ...state.filters, timeRange: '12H' } }, Date.parse('2026-08-24T12:00:01Z')).length, 1)
 })
+
+test('thermal detections use shared layer/source/time/freshness filters without magnitude or NWS exclusions', () => {
+  const { filteredObservations } = require('../.test-build/monitor/store.js')
+  const fire = { ...observation('fire', '2026-08-24T11:45:00Z'), event_type: 'THERMAL_DETECTION', source_id: 'nasa-firms', freshness_state: 'LIVE', verification_state: 'SOURCE_REPORTED', properties: { confidence: 'n', frp: 12.8 } }
+  const state = { ...initialMonitorState, observations: [fire], enabledLayers: new Set(['wildfires']), filters: { ...initialMonitorState.filters, source: 'nasa-firms', freshness: 'LIVE', timeRange: '1H', minimumMagnitude: '6', weatherSeverity: 'Extreme' } }
+  assert.deepEqual(filteredObservations(state, Date.parse('2026-08-24T12:00:00Z')).map(item => item.id), ['fire'])
+  assert.deepEqual(filteredObservations({ ...state, enabledLayers: new Set() }, Date.parse('2026-08-24T12:00:00Z')), [])
+})

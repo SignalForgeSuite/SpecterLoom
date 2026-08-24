@@ -5,7 +5,7 @@ const authHeaders = (): Record<string, string> => accessToken ? { Authorization:
 export type UserRole = 'OPERATOR' | 'RESEARCHER' | 'MANAGER' | 'ADMIN'
 export interface AuthUser { id: number; username: string; display_name: string; role: UserRole; is_active: boolean; last_login_at: string | null }
 export interface LoginResult { access_token: string; token_type: 'bearer'; expires_at: string; user: AuthUser }
-export interface MonitorSource { id: string; name: string; source_type: string; geography: string; requires_credentials: boolean; supports_history: boolean; supports_live: boolean; supports_offline_cache: boolean; license: string; attribution: string; feed_url: string }
+export interface MonitorSource { id: string; name: string; source_type: string; geography: string; requires_credentials: boolean; configured: boolean; supports_history: boolean; supports_live: boolean; supports_offline_cache: boolean; license: string; attribution: string; feed_url: string }
 export interface FeedHealth { source_id: string; status: import('./core/contracts').FeedHealthState; last_attempt_at: string | null; last_success_at: string | null; last_failure_at: string | null; consecutive_failures: number; last_error: string | null }
 export interface MonitorStatus { system_state: import('./core/contracts').SystemState; configured_sources: number; healthy: number; degraded: number; offline: number; cached_observations: number; cache_state: import('./core/contracts').CacheState; last_success_at: string | null }
 
@@ -92,6 +92,7 @@ export async function getSourceHealth(id = 'usgs-earthquake'): Promise<FeedHealt
 export async function getMonitorStatus(): Promise<MonitorStatus> { return get('/monitor/status') }
 export async function refreshUsgsEarthquakes(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/usgs-earthquake/refresh', {}) }
 export async function refreshNwsAlerts(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/nws-alerts/refresh', {}) }
+export async function refreshFirmsThermal(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/nasa-firms/refresh', {}) }
 export async function preserveMonitorObservation(observationId: string, target: { investigation_id: number } | { new_investigation: { name: string; target: string } }): Promise<ObservationHandoffResult> {
   try { return await post(`/monitor/observations/${encodeURIComponent(observationId)}/handoff`, target) }
   catch (error) {
