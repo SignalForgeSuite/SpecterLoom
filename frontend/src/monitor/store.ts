@@ -11,12 +11,12 @@ export interface MonitorState {
   feedHealthSummary: { configuredSources: number; state: FeedHealthState; healthy: number; degraded: number; offline: number; error: string | null; lastAttemptAt: string | null; lastSuccessAt: string | null; consecutiveFailures: number; cachedObservations: number; cacheState: 'CURRENT' | 'AVAILABLE' | 'EMPTY' }
   systemState: SystemState
   sourceHealth: Record<string, FeedHealthState>
-  projection: '2D' | 'GLOBE'
+  projection: '2D' | 'ABSTRACT_3D' | 'GLOBE'
 }
 export type MonitorAction =
   | { type: 'SET_FILTER'; key: keyof MonitorFilters; value: string }
   | { type: 'SELECT'; id: string | null }
-  | { type: 'SET_PROJECTION'; projection: '2D' | 'GLOBE' }
+  | { type: 'SET_PROJECTION'; projection: '2D' | 'ABSTRACT_3D' | 'GLOBE' }
   | { type: 'SET_OBSERVATIONS'; observations: EventObservation[] }
   | { type: 'TOGGLE_LAYER'; id: string }
   | { type: 'SET_LAYER_ENABLED'; id: string }
