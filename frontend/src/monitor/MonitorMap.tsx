@@ -1,9 +1,11 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type PointerEvent, type ReactNode, type WheelEvent } from 'react'
 import ForceGraph3D from 'react-force-graph-3d'
+import * as THREE from 'three'
 import { useMonitor } from './MonitorContext'
 import { filteredObservations } from './store'
 import type { EventObservation } from '../core/contracts'
-import { latitudeToWorld, longitudeBounds, longitudeToWorld, nearestWrappedWorldX, TILE_SIZE, worldToLatitude, worldToLongitude } from './projection'
+import { geographicToCartesian, latitudeToWorld, longitudeBounds, longitudeToWorld, nearestWrappedWorldX, TILE_SIZE, worldToLatitude, worldToLongitude } from './projection'
+import { EARTH_GEOGRAPHY_ATTRIBUTION, LAND_OUTLINES } from './earthGeography'
 const markerRadius = (item: EventObservation) => Math.min(13, Math.max(5, 5 + (typeof item.properties.magnitude === 'number' ? item.properties.magnitude : 0)))
 
 class ProjectionErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -71,20 +73,56 @@ function Map2D({ observations, selectedId, onSelect, controllerRef }: Projection
   </div>
 }
 
-interface GlobeNode { id: string; observation: EventObservation | null; fx: number; fy: number; fz: number; selected: boolean; kind: 'EARTH' | 'GRID' | 'EVENT' }
-function Globe3D({ observations, selectedId, onSelect, controllerRef, abstract = false }: ProjectionProps & { abstract?: boolean }) {
+interface GlobeNode { id: string; observation: EventObservation | null; fx: number; fy: number; fz: number; selected: boolean; kind: 'CONTEXT' | 'EVENT' | 'WEATHER' }
+const globePoint = (longitude: number, latitude: number, radius: number) => { const point = geographicToCartesian(longitude, latitude, radius); return new THREE.Vector3(point.x, point.y, point.z) }
+
+function earthTexture() {
+  const canvas = document.createElement('canvas'); canvas.width = 1440; canvas.height = 720
+  const context = canvas.getContext('2d'); if (!context) return null
+  const ocean = context.createLinearGradient(0, 0, 0, canvas.height); ocean.addColorStop(0, '#102d3b'); ocean.addColorStop(.5, '#071d29'); ocean.addColorStop(1, '#102d3b'); context.fillStyle = ocean; context.fillRect(0, 0, canvas.width, canvas.height)
+  context.strokeStyle = 'rgba(103,232,249,.12)'; context.lineWidth = 1
+  for (let longitude = -180; longitude <= 180; longitude += 30) { const x = (longitude + 180) * 4; context.beginPath(); context.moveTo(x, 0); context.lineTo(x, 720); context.stroke() }
+  for (let latitude = -60; latitude <= 60; latitude += 30) { const y = (90 - latitude) * 4; context.beginPath(); context.moveTo(0, y); context.lineTo(1440, y); context.stroke() }
+  context.fillStyle = '#234b43'; context.strokeStyle = '#8cb6a2'; context.lineWidth = 2
+  LAND_OUTLINES.forEach(ring => { context.beginPath(); ring.forEach(([longitude, latitude], index) => { const point = [(longitude + 180) * 4, (90 - latitude) * 4]; if (index === 0) context.moveTo(point[0], point[1]); else context.lineTo(point[0], point[1]) }); context.closePath(); context.fill(); context.stroke() })
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture
+}
+
+function EarthContext() {
+  const group = new THREE.Group(); const texture = earthTexture()
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(100, 64, 40), new THREE.MeshPhongMaterial({ map: texture ?? undefined, color: texture ? 0xffffff : 0x173b48, shininess: 8 })))
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(101, 32, 20), new THREE.MeshBasicMaterial({ color: 0x67e8f9, wireframe: true, transparent: true, opacity: .06 })))
+  return group
+}
+
+function AbstractContext() {
+  const group = new THREE.Group()
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(100, 24, 16), new THREE.MeshBasicMaterial({ color: 0x315866, wireframe: true, transparent: true, opacity: .55 })))
+  ;[0x67e8f9, 0xfb923c, 0xa78bfa].forEach((color, axis) => { const points = [new THREE.Vector3(), new THREE.Vector3(axis === 0 ? 145 : 0, axis === 1 ? 145 : 0, axis === 2 ? 145 : 0)]; group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color, transparent: true, opacity: .75 }))) })
+  ;[45, 75, 105].forEach(radius => group.add(new THREE.Mesh(new THREE.TorusGeometry(radius, .25, 6, 80), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: .35 }))))
+  return group
+}
+
+function weatherGeometry(item: EventObservation) {
+  const geometry = item.geometry as { type?: string; coordinates?: unknown } | null; if (!geometry?.coordinates) return new THREE.Group()
+  const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates as number[][][][] : [geometry.coordinates as number[][][]]
+  const group = new THREE.Group(); polygons.forEach(polygon => polygon.forEach(ring => { const points = ring.filter(point => point.length >= 2).map(([longitude, latitude]) => globePoint(longitude, latitude, 102)); if (points.length > 1) group.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: .9 }))) }))
+  return group
+}
+
+function Spatial3D({ observations, selectedId, onSelect, controllerRef, abstract }: ProjectionProps & { abstract: boolean }) {
   const { ref, size } = useContainerSize()
   const graphRef = useRef<{ cameraPosition: (position?: { x: number; y: number; z: number }, lookAt?: { x: number; y: number; z: number }, duration?: number) => { x: number; y: number; z: number } } | null>(null)
   const nodes = useMemo(() => {
-    const grid: GlobeNode[] = []
-    for (let latitude = -75; latitude <= 75; latitude += 15) for (let longitude = -180; longitude < 180; longitude += 15) { const phi = (90 - latitude) * Math.PI / 180; const theta = (longitude + 180) * Math.PI / 180; grid.push({ id: `grid-${latitude}-${longitude}`, observation: null, fx: -100.5 * Math.sin(phi) * Math.cos(theta), fy: 100.5 * Math.cos(phi), fz: 100.5 * Math.sin(phi) * Math.sin(theta), selected: false, kind: 'GRID' }) }
-    const context = abstract ? [] : [{ id: 'earth', observation: null, fx: 0, fy: 0, fz: 0, selected: false, kind: 'EARTH' as const }, ...grid]
-    return [...context, ...observations.filter(item => item.latitude !== null && item.longitude !== null).map(item => { const phi = (90 - item.latitude!) * Math.PI / 180; const theta = (item.longitude! + 180) * Math.PI / 180; const radius = 103; return { id: item.id, observation: item, fx: -radius * Math.sin(phi) * Math.cos(theta), fy: radius * Math.cos(phi), fz: radius * Math.sin(phi) * Math.sin(theta), selected: item.id === selectedId, kind: 'EVENT' as const } })]
+    const context: GlobeNode = { id: abstract ? 'abstract-context' : 'earth-context', observation: null, fx: 0, fy: 0, fz: 0, selected: false, kind: 'CONTEXT' }
+    const events = observations.filter(item => item.latitude !== null && item.longitude !== null).map(item => { const point = globePoint(item.longitude!, item.latitude!, abstract ? 112 + Math.min(24, Number(item.properties.depth_km ?? 0) / 20) : 103); return { id: item.id, observation: item, fx: point.x, fy: point.y, fz: point.z, selected: item.id === selectedId, kind: 'EVENT' as const } })
+    const weather = abstract ? [] : observations.filter(item => item.event_type === 'WEATHER_ALERT' && item.geometry).map(item => ({ id: `weather-${item.id}`, observation: item, fx: 0, fy: 0, fz: 0, selected: item.id === selectedId, kind: 'WEATHER' as const }))
+    return [context, ...weather, ...events]
   }, [abstract, observations, selectedId])
   const cameraDistance = useRef(330)
   const zoom = useCallback((factor: number) => { cameraDistance.current = Math.max(150, Math.min(600, cameraDistance.current * factor)); graphRef.current?.cameraPosition({ x: 0, y: 0, z: cameraDistance.current }, { x: 0, y: 0, z: 0 }, 250) }, [])
   useEffect(() => { controllerRef.current = { zoomIn: () => zoom(.8), zoomOut: () => zoom(1.25), fit: () => { cameraDistance.current = 330; graphRef.current?.cameraPosition({ x: 0, y: 0, z: 330 }, { x: 0, y: 0, z: 0 }, 500) } }; return () => { controllerRef.current = null } }, [controllerRef, zoom])
-  return <div ref={ref} className="geo-stage globe-stage" aria-label={abstract ? 'Interactive abstract 3D event projection' : 'Interactive Earth globe event projection'}><ForceGraph3D<GlobeNode, never> ref={graphRef} width={size.width} height={size.height} graphData={{ nodes, links: [] }} backgroundColor="#030a0f" showNavInfo={false} enableNavigationControls enableNodeDrag={false} cooldownTicks={0} d3AlphaDecay={1} nodeLabel={(node: GlobeNode) => node.observation?.label ?? ''} nodeColor={(node: GlobeNode) => node.kind === 'EARTH' ? '#102630' : node.kind === 'GRID' ? 'rgba(82,118,128,.5)' : node.selected ? '#fff7ed' : node.observation?.freshness_state === 'OFFLINE_CACHE' ? '#fbbf24' : '#fb923c'} nodeOpacity={0.9} nodeVal={(node: GlobeNode) => node.kind === 'EARTH' ? 15625 : node.kind === 'GRID' ? .025 : node.selected ? 4 : Math.max(.8, markerRadius(node.observation!) / 5)} onNodeClick={(node: GlobeNode) => { if (node.observation) onSelect(node.id) }} /><span className="globe-label">{abstract ? 'ABSTRACT EVENT SPACE · DRAG TO ROTATE' : 'EARTH GLOBE · WGS 84 · DRAG TO ROTATE'}</span></div>
+  return <div ref={ref} className="geo-stage globe-stage" aria-label={abstract ? 'Interactive abstract 3D event projection' : 'Interactive geographic Earth globe event projection'}><ForceGraph3D<GlobeNode, never> ref={graphRef} width={size.width} height={size.height} graphData={{ nodes, links: [] }} backgroundColor="#030a0f" showNavInfo={false} enableNavigationControls enableNodeDrag={false} cooldownTicks={0} d3AlphaDecay={1} nodeLabel={(node: GlobeNode) => node.observation?.label ?? ''} nodeThreeObject={(node: GlobeNode) => node.kind === 'CONTEXT' ? (abstract ? AbstractContext() : EarthContext()) : node.kind === 'WEATHER' ? weatherGeometry(node.observation!) : undefined} nodeColor={(node: GlobeNode) => node.selected ? '#fff7ed' : node.observation?.freshness_state === 'OFFLINE_CACHE' ? '#fbbf24' : '#fb923c'} nodeOpacity={0.95} nodeVal={(node: GlobeNode) => node.kind !== 'EVENT' ? 0 : node.selected ? 4 : Math.max(.8, markerRadius(node.observation!) / 5)} onNodeClick={(node: GlobeNode) => { if (node.observation) onSelect(node.observation.id) }} /><span className="globe-label">{abstract ? 'ABSTRACT 3D · CONCEPTUAL EVENT SPACE · X/Y/Z REFERENCE' : `EARTH GLOBE · WGS 84 · ${EARTH_GEOGRAPHY_ATTRIBUTION}`}</span></div>
 }
 
 export function MonitorMap() {
@@ -93,5 +131,5 @@ export function MonitorMap() {
   const controllerRef = useRef<MapController | null>(null)
   const projectionProps = { observations: visible, selectedId: state.selectedObservationId, onSelect: (id: string) => dispatch({ type: 'SELECT', id }), controllerRef }
   const projectionModes = [{ id: '2D', label: '2D MAP' }, { id: 'ABSTRACT_3D', label: 'ABSTRACT 3D' }, { id: 'GLOBE', label: 'EARTH GLOBE' }] as const
-  return <section className="monitor-panel monitor-map" aria-labelledby="monitor-map-title"><header><div className="monitor-panel-title"><span>GEOSPATIAL OPERATIONS · USGS + NWS</span><h2 id="monitor-map-title">Global Event Monitor</h2></div><div className="map-tools"><div className="projection-toggle" role="group" aria-label="Monitor projection mode">{projectionModes.map(({ id, label }) => <button key={id} title={`Switch to ${label}`} aria-pressed={state.projection === id} onClick={() => dispatch({ type: 'SET_PROJECTION', projection: id })}>{label}</button>)}</div><button onClick={() => controllerRef.current?.zoomIn()} aria-label="Zoom in">+</button><button onClick={() => controllerRef.current?.zoomOut()} aria-label="Zoom out">−</button><button onClick={() => controllerRef.current?.fit()} aria-label="Reset and fit earthquake observations">FIT EVENTS</button></div></header><div className="monitor-map-stage"><ProjectionErrorBoundary>{state.projection === '2D' ? <Map2D {...projectionProps} /> : <Globe3D {...projectionProps} abstract={state.projection === 'ABSTRACT_3D'} />}</ProjectionErrorBoundary>{visible.length === 0 && <div className="map-empty-overlay"><b>NO EVENTS IN VIEW</b><span>{state.observations.length ? 'Adjust the active filters.' : 'Refresh feeds to retrieve observations.'}</span></div>}</div></section>
+  return <section className="monitor-panel monitor-map" aria-labelledby="monitor-map-title"><header><div className="monitor-panel-title"><span>GEOSPATIAL OPERATIONS · 2D MAP / ABSTRACT 3D / EARTH GLOBE</span><h2 id="monitor-map-title">Global Event Monitor</h2></div><div className="map-tools"><div className="projection-toggle" role="group" aria-label="Monitor projection mode">{projectionModes.map(({ id, label }) => <button key={id} title={`Switch to ${label}`} aria-pressed={state.projection === id} onClick={() => dispatch({ type: 'SET_PROJECTION', projection: id })}>{label}</button>)}</div><button onClick={() => controllerRef.current?.zoomIn()} aria-label="Zoom in">+</button><button onClick={() => controllerRef.current?.zoomOut()} aria-label="Zoom out">−</button><button onClick={() => controllerRef.current?.fit()} aria-label="Reset and fit earthquake observations">FIT EVENTS</button></div></header><div className="monitor-map-stage"><ProjectionErrorBoundary>{state.projection === '2D' ? <Map2D {...projectionProps} /> : <Spatial3D {...projectionProps} abstract={state.projection === 'ABSTRACT_3D'} />}</ProjectionErrorBoundary>{visible.length === 0 && <div className="map-empty-overlay"><b>NO EVENTS IN VIEW</b><span>{state.observations.length ? 'Adjust the active filters.' : 'Refresh feeds to retrieve observations.'}</span></div>}</div></section>
 }
