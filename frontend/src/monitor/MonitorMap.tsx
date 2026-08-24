@@ -22,7 +22,7 @@ function useContainerSize() {
   return { ref, size }
 }
 
-interface MapController { zoomIn: () => void; zoomOut: () => void; fit: () => void }
+interface MapController { zoomIn: () => void; zoomOut: () => void; fit: () => void; reset?: () => void }
 interface ProjectionProps { observations: EventObservation[]; selectedId: string | null; onSelect: (id: string) => void; controllerRef: React.MutableRefObject<MapController | null> }
 
 function Map2D({ observations, selectedId, onSelect, controllerRef }: ProjectionProps) {
@@ -75,6 +75,15 @@ function Map2D({ observations, selectedId, onSelect, controllerRef }: Projection
 
 interface GlobeNode { id: string; observation: EventObservation | null; fx: number; fy: number; fz: number; selected: boolean; kind: 'CONTEXT' | 'EVENT' | 'WEATHER' }
 const globePoint = (longitude: number, latitude: number, radius: number) => { const point = geographicToCartesian(longitude, latitude, radius); return new THREE.Vector3(point.x, point.y, point.z) }
+const EARTH_DEFAULT_CAMERA = { x: 0, y: 55, z: 325 }
+const EARTH_MIN_POLAR_ANGLE = THREE.MathUtils.degToRad(8)
+const EARTH_MAX_POLAR_ANGLE = THREE.MathUtils.degToRad(172)
+
+interface SpatialGraphHandle {
+  cameraPosition: (position?: { x: number; y: number; z: number }, lookAt?: { x: number; y: number; z: number }, duration?: number) => { x: number; y: number; z: number }
+  camera: () => { up: { set: (x: number, y: number, z: number) => void } }
+  controls: () => { minPolarAngle: number; maxPolarAngle: number; enablePan: boolean; screenSpacePanning: boolean; target: { set: (x: number, y: number, z: number) => void }; update: () => void }
+}
 
 function fallbackEarthTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 1440; canvas.height = 720
@@ -122,7 +131,7 @@ function weatherGeometry(item: EventObservation) {
 
 function Spatial3D({ observations, selectedId, onSelect, controllerRef, abstract }: ProjectionProps & { abstract: boolean }) {
   const { ref, size } = useContainerSize()
-  const graphRef = useRef<{ cameraPosition: (position?: { x: number; y: number; z: number }, lookAt?: { x: number; y: number; z: number }, duration?: number) => { x: number; y: number; z: number } } | null>(null)
+  const graphRef = useRef<SpatialGraphHandle | null>(null)
   const nodes = useMemo(() => {
     const context: GlobeNode = { id: abstract ? 'abstract-context' : 'earth-context', observation: null, fx: 0, fy: 0, fz: 0, selected: false, kind: 'CONTEXT' }
     const events = observations.filter(item => item.latitude !== null && item.longitude !== null).map(item => { const point = globePoint(item.longitude!, item.latitude!, abstract ? 112 + Math.min(24, Number(item.properties.depth_km ?? 0) / 20) : 103); return { id: item.id, observation: item, fx: point.x, fy: point.y, fz: point.z, selected: item.id === selectedId, kind: 'EVENT' as const } })
@@ -132,9 +141,56 @@ function Spatial3D({ observations, selectedId, onSelect, controllerRef, abstract
   const cameraDistance = useRef(330)
   const [imageryAvailable, setImageryAvailable] = useState<boolean | null>(null)
   useEffect(() => { if (!abstract) setImageryAvailable(null) }, [abstract])
-  const zoom = useCallback((factor: number) => { cameraDistance.current = Math.max(150, Math.min(600, cameraDistance.current * factor)); graphRef.current?.cameraPosition({ x: 0, y: 0, z: cameraDistance.current }, { x: 0, y: 0, z: 0 }, 250) }, [])
-  useEffect(() => { controllerRef.current = { zoomIn: () => zoom(.8), zoomOut: () => zoom(1.25), fit: () => { cameraDistance.current = 330; graphRef.current?.cameraPosition({ x: 0, y: 0, z: 330 }, { x: 0, y: 0, z: 0 }, 500) } }; return () => { controllerRef.current = null } }, [controllerRef, zoom])
-  return <div ref={ref} className="geo-stage globe-stage" aria-label={abstract ? 'Interactive abstract 3D event projection' : 'Interactive geographic Earth globe event projection'}><ForceGraph3D<GlobeNode, never> ref={graphRef} width={size.width} height={size.height} graphData={{ nodes, links: [] }} backgroundColor="#030a0f" showNavInfo={false} enableNavigationControls enableNodeDrag={false} cooldownTicks={0} d3AlphaDecay={1} nodeLabel={(node: GlobeNode) => node.observation?.label ?? ''} nodeThreeObject={(node: GlobeNode) => node.kind === 'CONTEXT' ? (abstract ? AbstractContext() : EarthContext(setImageryAvailable)) : node.kind === 'WEATHER' ? weatherGeometry(node.observation!) : undefined} nodeColor={(node: GlobeNode) => node.selected ? '#fff7ed' : node.observation?.freshness_state === 'OFFLINE_CACHE' ? '#fbbf24' : '#fb923c'} nodeOpacity={0.95} nodeVal={(node: GlobeNode) => node.kind !== 'EVENT' ? 0 : node.selected ? 4 : Math.max(.8, markerRadius(node.observation!) / 5)} onNodeClick={(node: GlobeNode) => { if (node.observation) onSelect(node.observation.id) }} />{!abstract && imageryAvailable === false && <div className="base-layer-warning" role="status">BASE IMAGERY UNAVAILABLE · {EARTH_FALLBACK_ATTRIBUTION.toUpperCase()}</div>}<span className="globe-label">{abstract ? 'ABSTRACT 3D · CONCEPTUAL EVENT SPACE · X/Y/Z REFERENCE' : `EARTH GLOBE · WGS 84 · ${imageryAvailable === false ? EARTH_FALLBACK_ATTRIBUTION : EARTH_GEOGRAPHY_ATTRIBUTION}`}</span></div>
+  const orientEarthCamera = useCallback(() => {
+    if (abstract || !graphRef.current) return
+    graphRef.current.camera().up.set(0, 1, 0)
+    const controls = graphRef.current.controls()
+    controls.enablePan = false
+    controls.screenSpacePanning = false
+    controls.minPolarAngle = EARTH_MIN_POLAR_ANGLE
+    controls.maxPolarAngle = EARTH_MAX_POLAR_ANGLE
+    controls.target.set(0, 0, 0)
+    controls.update()
+  }, [abstract])
+  const moveEarthCamera = useCallback((position: { x: number; y: number; z: number }, distance: number, duration: number) => {
+    orientEarthCamera()
+    const direction = new THREE.Vector3(position.x, position.y, position.z).normalize()
+    cameraDistance.current = distance
+    graphRef.current?.cameraPosition({ x: direction.x * distance, y: direction.y * distance, z: direction.z * distance }, { x: 0, y: 0, z: 0 }, duration)
+  }, [orientEarthCamera])
+  const resetEarth = useCallback(() => {
+    cameraDistance.current = Math.hypot(EARTH_DEFAULT_CAMERA.x, EARTH_DEFAULT_CAMERA.y, EARTH_DEFAULT_CAMERA.z)
+    orientEarthCamera()
+    graphRef.current?.cameraPosition(EARTH_DEFAULT_CAMERA, { x: 0, y: 0, z: 0 }, 500)
+  }, [orientEarthCamera])
+  const fitEarthEvents = useCallback(() => {
+    const points = observations.filter(item => item.latitude !== null && item.longitude !== null).map(item => globePoint(item.longitude!, item.latitude!, 1))
+    if (!points.length) { resetEarth(); return }
+    const center = points.reduce((sum, point) => sum.add(point), new THREE.Vector3())
+    if (center.lengthSq() < .0001) { resetEarth(); return }
+    center.normalize()
+    const widestAngle = points.reduce((widest, point) => Math.max(widest, center.angleTo(point)), 0)
+    moveEarthCamera(center, Math.max(190, Math.min(520, 190 + widestAngle * 165)), 500)
+  }, [moveEarthCamera, observations, resetEarth])
+  const zoom = useCallback((factor: number) => {
+    cameraDistance.current = Math.max(150, Math.min(600, cameraDistance.current * factor))
+    if (abstract) { graphRef.current?.cameraPosition({ x: 0, y: 0, z: cameraDistance.current }, { x: 0, y: 0, z: 0 }, 250); return }
+    const current = graphRef.current?.cameraPosition()
+    if (current) moveEarthCamera(current, cameraDistance.current, 250)
+  }, [abstract, moveEarthCamera])
+  useEffect(() => {
+    controllerRef.current = abstract
+      ? { zoomIn: () => zoom(.8), zoomOut: () => zoom(1.25), fit: () => { cameraDistance.current = 330; graphRef.current?.cameraPosition({ x: 0, y: 0, z: 330 }, { x: 0, y: 0, z: 0 }, 500) } }
+      : { zoomIn: () => zoom(.8), zoomOut: () => zoom(1.25), fit: fitEarthEvents, reset: resetEarth }
+    return () => { controllerRef.current = null }
+  }, [abstract, controllerRef, fitEarthEvents, resetEarth, zoom])
+  useEffect(() => { orientEarthCamera() }, [orientEarthCamera, size.height, size.width])
+  useEffect(() => {
+    if (abstract || !selectedId) return
+    const selected = observations.find(item => item.id === selectedId && item.latitude !== null && item.longitude !== null)
+    if (selected) moveEarthCamera(globePoint(selected.longitude!, selected.latitude!, 1), Math.min(cameraDistance.current, 225), 600)
+  }, [abstract, moveEarthCamera, observations, selectedId])
+  return <div ref={ref} className="geo-stage globe-stage" aria-label={abstract ? 'Interactive abstract 3D event projection' : 'Interactive geographic Earth globe event projection'}><ForceGraph3D<GlobeNode, never> ref={graphRef} width={size.width} height={size.height} graphData={{ nodes, links: [] }} backgroundColor="#030a0f" showNavInfo={false} enableNavigationControls controlType={abstract ? 'trackball' : 'orbit'} enableNodeDrag={false} cooldownTicks={0} d3AlphaDecay={1} nodeLabel={(node: GlobeNode) => node.observation?.label ?? ''} nodeThreeObject={(node: GlobeNode) => node.kind === 'CONTEXT' ? (abstract ? AbstractContext() : EarthContext(setImageryAvailable)) : node.kind === 'WEATHER' ? weatherGeometry(node.observation!) : undefined} nodeColor={(node: GlobeNode) => node.selected ? '#fff7ed' : node.observation?.freshness_state === 'OFFLINE_CACHE' ? '#fbbf24' : '#fb923c'} nodeOpacity={0.95} nodeVal={(node: GlobeNode) => node.kind !== 'EVENT' ? 0 : node.selected ? 4 : Math.max(.8, markerRadius(node.observation!) / 5)} onNodeClick={(node: GlobeNode) => { if (node.observation) onSelect(node.observation.id) }} />{!abstract && imageryAvailable === false && <div className="base-layer-warning" role="status">BASE IMAGERY UNAVAILABLE · {EARTH_FALLBACK_ATTRIBUTION.toUpperCase()}</div>}<span className="globe-label">{abstract ? 'ABSTRACT 3D · CONCEPTUAL EVENT SPACE · X/Y/Z REFERENCE' : `EARTH GLOBE · WGS 84 · ${imageryAvailable === false ? EARTH_FALLBACK_ATTRIBUTION : EARTH_GEOGRAPHY_ATTRIBUTION}`}</span></div>
 }
 
 export function MonitorMap() {
@@ -143,5 +199,5 @@ export function MonitorMap() {
   const controllerRef = useRef<MapController | null>(null)
   const projectionProps = { observations: visible, selectedId: state.selectedObservationId, onSelect: (id: string) => dispatch({ type: 'SELECT', id }), controllerRef }
   const projectionModes = [{ id: '2D', label: '2D MAP' }, { id: 'ABSTRACT_3D', label: 'ABSTRACT 3D' }, { id: 'GLOBE', label: 'EARTH GLOBE' }] as const
-  return <section className="monitor-panel monitor-map" aria-labelledby="monitor-map-title"><header><div className="monitor-panel-title"><span>GEOSPATIAL OPERATIONS · 2D MAP / ABSTRACT 3D / EARTH GLOBE</span><h2 id="monitor-map-title">Global Event Monitor</h2></div><div className="map-tools"><div className="projection-toggle" role="group" aria-label="Monitor projection mode">{projectionModes.map(({ id, label }) => <button key={id} title={`Switch to ${label}`} aria-pressed={state.projection === id} onClick={() => dispatch({ type: 'SET_PROJECTION', projection: id })}>{label}</button>)}</div><button onClick={() => controllerRef.current?.zoomIn()} aria-label="Zoom in">+</button><button onClick={() => controllerRef.current?.zoomOut()} aria-label="Zoom out">−</button><button onClick={() => controllerRef.current?.fit()} aria-label="Reset and fit earthquake observations">FIT EVENTS</button></div></header><div className="monitor-map-stage"><ProjectionErrorBoundary>{state.projection === '2D' ? <Map2D {...projectionProps} /> : <Spatial3D {...projectionProps} abstract={state.projection === 'ABSTRACT_3D'} />}</ProjectionErrorBoundary>{visible.length === 0 && <div className="map-empty-overlay"><b>NO EVENTS IN VIEW</b><span>{state.observations.length ? 'Adjust the active filters.' : 'Refresh feeds to retrieve observations.'}</span></div>}</div></section>
+  return <section className="monitor-panel monitor-map" aria-labelledby="monitor-map-title"><header><div className="monitor-panel-title"><span>GEOSPATIAL OPERATIONS · 2D MAP / ABSTRACT 3D / EARTH GLOBE</span><h2 id="monitor-map-title">Global Event Monitor</h2></div><div className="map-tools"><div className="projection-toggle" role="group" aria-label="Monitor projection mode">{projectionModes.map(({ id, label }) => <button key={id} title={`Switch to ${label}`} aria-pressed={state.projection === id} onClick={() => dispatch({ type: 'SET_PROJECTION', projection: id })}>{label}</button>)}</div><button onClick={() => controllerRef.current?.zoomIn()} aria-label="Zoom in">+</button><button onClick={() => controllerRef.current?.zoomOut()} aria-label="Zoom out">−</button>{state.projection === 'GLOBE' && <button onClick={() => controllerRef.current?.reset?.()} aria-label="Reset Earth globe to north-up global view">RESET</button>}<button onClick={() => controllerRef.current?.fit()} aria-label="Fit visible observations">FIT EVENTS</button></div></header><div className="monitor-map-stage"><ProjectionErrorBoundary>{state.projection === '2D' ? <Map2D {...projectionProps} /> : <Spatial3D {...projectionProps} abstract={state.projection === 'ABSTRACT_3D'} />}</ProjectionErrorBoundary>{visible.length === 0 && <div className="map-empty-overlay"><b>NO EVENTS IN VIEW</b><span>{state.observations.length ? 'Adjust the active filters.' : 'Refresh feeds to retrieve observations.'}</span></div>}</div></section>
 }

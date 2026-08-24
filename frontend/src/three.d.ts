@@ -6,6 +6,7 @@ declare module 'three' {
   export const Line: any
   export const LineBasicMaterial: any
   export const LineLoop: any
+  export const MathUtils: any
   export const Mesh: any
   export const MeshBasicMaterial: any
   export const MeshPhongMaterial: any
