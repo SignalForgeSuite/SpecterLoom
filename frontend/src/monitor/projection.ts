@@ -16,6 +16,22 @@ export const geographicToCartesian = (longitude: number, latitude: number, radiu
   return { x: -radius * Math.sin(phi) * Math.cos(theta), y: radius * Math.cos(phi), z: radius * Math.sin(phi) * Math.sin(theta) }
 }
 
+export const EARTH_CAMERA_LATITUDE_LIMIT = 75
+
+/** Normalizes an Earth camera vector and clamps it away from pole-crossing navigation flips. */
+export function uprightEarthCameraDirection(position: { x: number; y: number; z: number }) {
+  const length = Math.hypot(position.x, position.y, position.z)
+  if (!Number.isFinite(length) || length === 0) return { x: 0, y: 0, z: 1 }
+  const normalized = { x: position.x / length, y: position.y / length, z: position.z / length }
+  const maximumY = Math.sin(EARTH_CAMERA_LATITUDE_LIMIT * Math.PI / 180)
+  if (Math.abs(normalized.y) <= maximumY) return normalized
+  const y = Math.sign(normalized.y) * maximumY
+  const horizontalLength = Math.hypot(normalized.x, normalized.z)
+  const targetHorizontalLength = Math.sqrt(1 - y * y)
+  if (horizontalLength === 0) return { x: 0, y, z: targetHorizontalLength }
+  return { x: normalized.x / horizontalLength * targetHorizontalLength, y, z: normalized.z / horizontalLength * targetHorizontalLength }
+}
+
 export function nearestWrappedWorldX(longitude: number, centerX: number, worldSize: number): number {
   const base = longitudeToWorld(longitude, worldSize)
   return base + Math.round((centerX - base) / worldSize) * worldSize

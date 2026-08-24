@@ -2,9 +2,8 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState, type Erro
 import ForceGraph3D from 'react-force-graph-3d'
 import * as THREE from 'three'
 import { useMonitor } from './MonitorContext'
-import { filteredObservations } from './store'
 import type { EventObservation } from '../core/contracts'
-import { geographicToCartesian, latitudeToWorld, longitudeBounds, longitudeToWorld, nearestWrappedWorldX, TILE_SIZE, worldToLatitude, worldToLongitude } from './projection'
+import { EARTH_CAMERA_LATITUDE_LIMIT, geographicToCartesian, latitudeToWorld, longitudeBounds, longitudeToWorld, nearestWrappedWorldX, TILE_SIZE, uprightEarthCameraDirection, worldToLatitude, worldToLongitude } from './projection'
 import { EARTH_FALLBACK_ATTRIBUTION, EARTH_GEOGRAPHY_ATTRIBUTION, EARTH_IMAGERY_URL, LAND_OUTLINES } from './earthGeography'
 const markerRadius = (item: EventObservation) => Math.min(13, Math.max(5, 5 + (typeof item.properties.magnitude === 'number' ? item.properties.magnitude : 0)))
 
@@ -76,13 +75,13 @@ function Map2D({ observations, selectedId, onSelect, controllerRef }: Projection
 interface GlobeNode { id: string; observation: EventObservation | null; fx: number; fy: number; fz: number; selected: boolean; kind: 'CONTEXT' | 'EVENT' | 'WEATHER' }
 const globePoint = (longitude: number, latitude: number, radius: number) => { const point = geographicToCartesian(longitude, latitude, radius); return new THREE.Vector3(point.x, point.y, point.z) }
 const EARTH_DEFAULT_CAMERA = { x: 0, y: 55, z: 325 }
-const EARTH_MIN_POLAR_ANGLE = THREE.MathUtils.degToRad(8)
-const EARTH_MAX_POLAR_ANGLE = THREE.MathUtils.degToRad(172)
+export const EARTH_MIN_POLAR_ANGLE = THREE.MathUtils.degToRad(90 - EARTH_CAMERA_LATITUDE_LIMIT)
+export const EARTH_MAX_POLAR_ANGLE = THREE.MathUtils.degToRad(90 + EARTH_CAMERA_LATITUDE_LIMIT)
 
 interface SpatialGraphHandle {
   cameraPosition: (position?: { x: number; y: number; z: number }, lookAt?: { x: number; y: number; z: number }, duration?: number) => { x: number; y: number; z: number }
   camera: () => { up: { set: (x: number, y: number, z: number) => void } }
-  controls: () => { minPolarAngle: number; maxPolarAngle: number; enablePan: boolean; screenSpacePanning: boolean; target: { set: (x: number, y: number, z: number) => void }; update: () => void }
+  controls: () => { minPolarAngle: number; maxPolarAngle: number; enablePan: boolean; screenSpacePanning: boolean; target: { set: (x: number, y: number, z: number) => void }; update: () => void; addEventListener: (name: string, listener: () => void) => void; removeEventListener: (name: string, listener: () => void) => void }
 }
 
 function fallbackEarthTexture() {
@@ -152,9 +151,17 @@ function Spatial3D({ observations, selectedId, onSelect, controllerRef, abstract
     controls.target.set(0, 0, 0)
     controls.update()
   }, [abstract])
+  useEffect(() => {
+    if (abstract || !graphRef.current) return
+    const controls = graphRef.current.controls()
+    const preserveNorthUp = () => { graphRef.current?.camera().up.set(0, 1, 0); controls.target.set(0, 0, 0) }
+    controls.addEventListener('change', preserveNorthUp)
+    return () => controls.removeEventListener('change', preserveNorthUp)
+  }, [abstract, size.height, size.width])
   const moveEarthCamera = useCallback((position: { x: number; y: number; z: number }, distance: number, duration: number) => {
     orientEarthCamera()
-    const direction = new THREE.Vector3(position.x, position.y, position.z).normalize()
+    const upright = uprightEarthCameraDirection(position)
+    const direction = new THREE.Vector3(upright.x, upright.y, upright.z)
     cameraDistance.current = distance
     graphRef.current?.cameraPosition({ x: direction.x * distance, y: direction.y * distance, z: direction.z * distance }, { x: 0, y: 0, z: 0 }, duration)
   }, [orientEarthCamera])
@@ -194,8 +201,7 @@ function Spatial3D({ observations, selectedId, onSelect, controllerRef, abstract
 }
 
 export function MonitorMap() {
-  const { state, dispatch } = useMonitor()
-  const visible = useMemo(() => filteredObservations(state), [state])
+  const { state, dispatch, visibleObservations: visible } = useMonitor()
   const controllerRef = useRef<MapController | null>(null)
   const projectionProps = { observations: visible, selectedId: state.selectedObservationId, onSelect: (id: string) => dispatch({ type: 'SELECT', id }), controllerRef }
   const projectionModes = [{ id: '2D', label: '2D MAP' }, { id: 'ABSTRACT_3D', label: 'ABSTRACT 3D' }, { id: 'GLOBE', label: 'EARTH GLOBE' }] as const
