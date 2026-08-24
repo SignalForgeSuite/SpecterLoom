@@ -46,20 +46,29 @@ async def refresh_firms(session: Session, adapter: FirmsThermalAdapter | None = 
                 deduplicated_records=len(normalized),
             )
         created = updated = 0
+        # Load the source set once. The previous path issued one SELECT per detection,
+        # which dominated refresh time for dense FIRMS payloads.
+        existing_records = list(session.scalars(
+            select(EventObservation).where(EventObservation.source_id == source.metadata.id)
+        ))
+        existing_by_id = {record.source_record_id: record for record in existing_records}
         # Only observations returned by successful current chunks become current.
-        for existing in session.scalars(select(EventObservation).where(EventObservation.source_id == source.metadata.id)):
+        for existing in existing_records:
             existing.cache_state = CacheState.AVAILABLE
         for incoming in normalized:
-            record = session.scalar(select(EventObservation).where(
-                EventObservation.source_id == incoming.source_id,
-                EventObservation.source_record_id == incoming.source_record_id,
-            ))
+            record = existing_by_id.get(incoming.source_record_id)
             if record is None:
                 record = EventObservation(source_id=incoming.source_id, source_record_id=incoming.source_record_id, first_observed=incoming.first_observed)
                 session.add(record)
                 created += 1
             else:
                 incoming.first_observed = record.first_observed
+                # The evidence hash excludes retrieval bookkeeping and represents
+                # meaningful normalized source content. Avoid dirtying an unchanged
+                # row while still recording successful cache coverage below.
+                if record.evidence_hash == incoming.evidence_hash:
+                    record.cache_state = CacheState.CURRENT
+                    continue
                 updated += 1
             _write_observation(record, incoming)
             record.cache_state = CacheState.CURRENT
@@ -82,7 +91,12 @@ async def refresh_firms(session: Session, adapter: FirmsThermalAdapter | None = 
             health.last_error = None
 
         current_ids = {item.source_record_id for item in normalized}
-        for record in session.scalars(select(EventObservation).where(EventObservation.source_id == health.source_id)):
+        # Include newly added objects without another database scan.
+        current_records = existing_by_id | {
+            record.source_record_id: record for record in session.new
+            if isinstance(record, EventObservation) and record.source_id == health.source_id
+        }
+        for record in current_records.values():
             if record.source_record_id in current_ids:
                 record.cached_at = now
                 record.last_successful_refresh = now

@@ -55,6 +55,30 @@ function Map2D({ observations, selectedId, onSelect, controllerRef }: Projection
     for (let y = minimumY; y <= maximumY; y += 1) for (let x = minimumX; x <= maximumX; x += 1) { const wrappedX = ((x % 2 ** view.zoom) + 2 ** view.zoom) % 2 ** view.zoom; result.push({ x, y, wrappedX, key: `${view.zoom}/${x}/${y}` }) }
     return result
   }, [centerX, centerY, size, view.zoom])
+  const pointMarkers = useMemo(() => {
+    const points = observations.filter(item => item.latitude !== null && item.longitude !== null)
+    if (view.zoom >= 6) return points.map(item => ({ key: item.id, items: [item], left: nearestWrappedWorldX(item.longitude!, centerX, worldSize) - centerX + size.width / 2, top: latitudeToWorld(item.latitude!, worldSize) - centerY + size.height / 2 }))
+    const bins = new Map<string, { items: EventObservation[]; left: number; top: number }>()
+    for (const item of points) {
+      const left = nearestWrappedWorldX(item.longitude!, centerX, worldSize) - centerX + size.width / 2
+      const top = latitudeToWorld(item.latitude!, worldSize) - centerY + size.height / 2
+      // Only dense FIRMS points aggregate; other sources and the selected event
+      // retain individual interaction and truth semantics at every zoom.
+      if (item.event_type !== 'THERMAL_DETECTION' || item.id === selectedId) {
+        bins.set(`event:${item.id}`, { items: [item], left, top })
+        continue
+      }
+      const key = `firms:${Math.floor(left / 48)}:${Math.floor(top / 48)}`
+      const bin = bins.get(key)
+      if (bin) {
+        const count = bin.items.length
+        bin.left = (bin.left * count + left) / (count + 1)
+        bin.top = (bin.top * count + top) / (count + 1)
+        bin.items.push(item)
+      } else bins.set(key, { items: [item], left, top })
+    }
+    return [...bins].map(([key, value]) => ({ key, ...value }))
+  }, [centerX, centerY, observations, selectedId, size, view.zoom, worldSize])
   const pan = (dx: number, dy: number) => setView(current => { const currentSize = TILE_SIZE * 2 ** current.zoom; const x = longitudeToWorld(current.longitude, currentSize) - dx; const y = Math.max(0, Math.min(currentSize, latitudeToWorld(current.latitude, currentSize) - dy)); return { ...current, longitude: worldToLongitude(((x % currentSize) + currentSize) % currentSize, currentSize), latitude: worldToLatitude(y, currentSize) } })
   const pointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const previous = pointers.current.get(event.pointerId); if (!previous) return
@@ -67,7 +91,7 @@ function Map2D({ observations, selectedId, onSelect, controllerRef }: Projection
     <div className="map-tile-layer" aria-hidden="true">{tiles.map(tile => <img key={tile.key} src={`https://tile.openstreetmap.org/${view.zoom}/${tile.wrappedX}/${tile.y}.png`} alt="" draggable={false} onError={() => setTileFailed(true)} style={{ left: tile.x * TILE_SIZE - centerX + size.width / 2, top: tile.y * TILE_SIZE - centerY + size.height / 2 }} />)}</div>
     {tileFailed && <div className="base-layer-warning" role="status">MAP BASE LAYER UNAVAILABLE · OBSERVATIONS REMAIN INTERACTIVE</div>}
     <svg className="weather-polygons" width={size.width} height={size.height} aria-label="NWS alert polygons">{observations.flatMap(item => { const geometry = item.geometry as { type?: string; coordinates?: unknown } | null; if (item.event_type !== 'WEATHER_ALERT' || !geometry?.coordinates) return []; const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates as number[][][][] : [geometry.coordinates as number[][][]]; return polygons.flatMap((polygon, polygonIndex) => polygon.map((ring, ringIndex) => { const points = ring.map(([longitude, latitude]) => `${nearestWrappedWorldX(longitude, centerX, worldSize) - centerX + size.width / 2},${latitudeToWorld(latitude, worldSize) - centerY + size.height / 2}`).join(' '); return <polygon key={`${item.id}-${polygonIndex}-${ringIndex}`} points={points} className={`weather-polygon severity-${(item.severity ?? 'unknown').toLowerCase()}`} data-selected={item.id === selectedId} onPointerDown={event => event.stopPropagation()} onClick={() => onSelect(item.id)}><title>{item.label}</title></polygon> })) })}{observations.flatMap(item => { const geometry = item.geometry as { type?: string; coordinates?: unknown } | null; if (item.source_id !== 'drivebc-open511' || !geometry?.coordinates || !['LineString','MultiLineString'].includes(geometry.type ?? '')) return []; const lines = geometry.type === 'MultiLineString' ? geometry.coordinates as number[][][] : [geometry.coordinates as number[][]]; return lines.map((line, index) => <polyline key={`${item.id}-road-${index}`} points={line.map(([longitude, latitude]) => `${nearestWrappedWorldX(longitude, centerX, worldSize) - centerX + size.width / 2},${latitudeToWorld(latitude, worldSize) - centerY + size.height / 2}`).join(' ')} className="transport-line" data-selected={item.id === selectedId} onPointerDown={event => event.stopPropagation()} onClick={() => onSelect(item.id)}><title>{item.label}</title></polyline>) })}</svg>
-    {observations.filter(item => item.latitude !== null && item.longitude !== null).map(item => { const left = nearestWrappedWorldX(item.longitude!, centerX, worldSize) - centerX + size.width / 2; const top = latitudeToWorld(item.latitude!, worldSize) - centerY + size.height / 2; const selected = item.id === selectedId; return <button key={item.id} type="button" className={`geo-marker ${item.freshness_state === 'OFFLINE_CACHE' || item.cache_state === 'AVAILABLE' ? 'cached-marker' : ''}`} data-selected={selected} style={{ left, top, width: markerRadius(item) * 2, height: markerRadius(item) * 2 }} title={item.label} aria-label={`Select ${item.event_type.replaceAll('_', ' ').toLowerCase()}: ${item.label}`} onPointerDown={event => event.stopPropagation()} onClick={() => onSelect(item.id)} /> })}
+    {pointMarkers.map(marker => { const item = marker.items[0]; const selected = item.id === selectedId; const clustered = marker.items.length > 1; const diameter = clustered ? Math.min(46, 24 + Math.log2(marker.items.length) * 3) : markerRadius(item) * 2; return <button key={marker.key} type="button" className={`geo-marker ${clustered ? 'firms-cluster' : ''} ${item.freshness_state === 'OFFLINE_CACHE' || item.cache_state === 'AVAILABLE' ? 'cached-marker' : ''}`} data-selected={selected} style={{ left: marker.left, top: marker.top, width: diameter, height: diameter }} title={clustered ? `${marker.items.length} NASA FIRMS thermal detections` : item.label} aria-label={clustered ? `Zoom into cluster of ${marker.items.length} NASA FIRMS thermal detections` : `Select ${item.event_type.replaceAll('_', ' ').toLowerCase()}: ${item.label}`} onPointerDown={event => event.stopPropagation()} onClick={() => clustered ? updateZoom(1) : onSelect(item.id)}>{clustered ? marker.items.length : null}</button> })}
     <a className="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · Data: USGS · NWS · NASA FIRMS · Hydro-Québec (Québec) · DriveBC (British Columbia)</a>
   </div>
 }
