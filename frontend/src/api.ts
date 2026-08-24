@@ -93,6 +93,7 @@ export async function getMonitorStatus(): Promise<MonitorStatus> { return get('/
 export async function refreshUsgsEarthquakes(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/usgs-earthquake/refresh', {}) }
 export async function refreshNwsAlerts(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/nws-alerts/refresh', {}) }
 export async function refreshFirmsThermal(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/nasa-firms/refresh', {}) }
+export async function refreshRoadTransport(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/drivebc-open511/refresh', {}) }
 export async function refreshPowerOutages(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/hydro-quebec-outages/refresh', {}) }
 export async function preserveMonitorObservation(observationId: string, target: { investigation_id: number } | { new_investigation: { name: string; target: string } }): Promise<ObservationHandoffResult> {
   try { return await post(`/monitor/observations/${encodeURIComponent(observationId)}/handoff`, target) }

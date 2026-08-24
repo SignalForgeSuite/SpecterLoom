@@ -120,7 +120,8 @@ def test_monitor_aggregate_counts_each_source_health_independently(database_path
             FeedHealth(source_id="nws-alerts", status=FeedHealthState.HEALTHY),
             FeedHealth(source_id="nasa-firms", status=FeedHealthState.HEALTHY),
             FeedHealth(source_id="hydro-quebec-outages", status=FeedHealthState.DEGRADED, last_error="marker 404"),
+            FeedHealth(source_id="drivebc-open511", status=FeedHealthState.HEALTHY),
         ]); session.commit()
         status = monitor_status(session=session)
-        assert (status.configured_sources, status.healthy, status.degraded, status.offline) == (4, 3, 1, 0)
+        assert (status.configured_sources, status.healthy, status.degraded, status.offline) == (5, 4, 1, 0)
         assert status.system_state.value == "DEGRADED"

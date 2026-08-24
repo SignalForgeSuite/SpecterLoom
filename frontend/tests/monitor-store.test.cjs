@@ -9,7 +9,7 @@ test('monitor starts with honest source-agnostic empty state', () => {
   assert.equal(initialMonitorState.selectedObservationId, null)
   assert.equal(initialMonitorState.feedHealthSummary.configuredSources, 0)
   assert.equal(initialMonitorState.feedHealthSummary.state, 'UNKNOWN')
-  assert.deepEqual(initialMonitorState.filters, { region: 'ALL', source: 'ALL', verification: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL', weatherSeverity: 'ALL', weatherUrgency: 'ALL', weatherCertainty: 'ALL', minimumCustomersAffected: 'ALL', outageStatus: 'ACTIVE' })
+  assert.deepEqual(initialMonitorState.filters, { region: 'ALL', source: 'ALL', verification: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL', weatherSeverity: 'ALL', weatherUrgency: 'ALL', weatherCertainty: 'ALL', minimumCustomersAffected: 'ALL', outageStatus: 'ACTIVE', transportEventType: 'ALL', transportStatus: 'ACTIVE', transportSeverity: 'ALL', roadRegion: 'ALL' })
 })
 
 test('filters update safely with no observations', () => {
@@ -120,4 +120,16 @@ test('source diagnostics preserve independent attribution without cross-source c
   assert.match(next.sourceDiagnostics[1].error, /404/)
   assert.equal(sourceDisplayName(next.sourceDiagnostics[1].name), 'HYDRO-QUÉBEC POWER')
   assert.notEqual(sourceDisplayName(next.sourceDiagnostics[1].name), 'USGS')
+})
+
+
+test('road events use independent shared and transport filters and hide cleared by default', () => {
+  const { filteredObservations } = require('../.test-build/monitor/store.js')
+  const base = { observed_at: '2026-08-24T11:45:00Z', retrieved_at: '2026-08-24T11:46:00Z', source_id: 'drivebc-open511', freshness_state: 'LIVE', verification_state: 'SOURCE_REPORTED', severity: 'MAJOR' }
+  const active = { ...base, id: 'road-active', event_type: 'ROAD_CLOSURE', status: 'ACTIVE', latitude: 49.2, longitude: -123.1, geometry: { type: 'Point', coordinates: [-123.1, 49.2] }, properties: { road_name: 'Highway 1', area: 'Lower Mainland' } }
+  const cleared = { ...base, id: 'road-cleared', event_type: 'CONSTRUCTION', status: 'CLEARED', latitude: null, longitude: null, geometry: null, properties: { road_name: 'Highway 3', area: 'Interior' } }
+  const state = { ...initialMonitorState, observations: [active, cleared], enabledLayers: new Set(['roads']), filters: { ...initialMonitorState.filters, timeRange: '1H', source: 'drivebc-open511' } }
+  assert.deepEqual(filteredObservations(state, Date.parse('2026-08-24T12:00:00Z')).map(item => item.id), ['road-active'])
+  assert.deepEqual(filteredObservations({ ...state, filters: { ...state.filters, transportStatus: 'CLEARED', transportEventType: 'CONSTRUCTION', roadRegion: 'Interior' } }, Date.parse('2026-08-24T12:00:00Z')).map(item => item.id), ['road-cleared'])
+  assert.equal(cleared.geometry, null)
 })
