@@ -1,11 +1,101 @@
-import { useState, type PointerEvent, type WheelEvent } from 'react'
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type PointerEvent, type ReactNode, type WheelEvent } from 'react'
+import ForceGraph3D from 'react-force-graph-3d'
 import { useMonitor } from './MonitorContext'
 import { filteredObservations } from './store'
-import { formatLocalDateTime } from '../utils/dateTime'
+import type { EventObservation } from '../core/contracts'
+
+const TILE_SIZE = 256
+const clampLatitude = (latitude: number) => Math.max(-85.0511, Math.min(85.0511, latitude))
+const longitudeToWorld = (longitude: number, worldSize: number) => ((longitude + 180) / 360) * worldSize
+const latitudeToWorld = (latitude: number, worldSize: number) => {
+  const sin = Math.sin(clampLatitude(latitude) * Math.PI / 180)
+  return (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * worldSize
+}
+const worldToLongitude = (x: number, worldSize: number) => x / worldSize * 360 - 180
+const worldToLatitude = (y: number, worldSize: number) => 180 / Math.PI * Math.atan(Math.sinh(Math.PI * (1 - 2 * y / worldSize)))
+const markerRadius = (item: EventObservation) => Math.min(13, Math.max(5, 5 + (typeof item.properties.magnitude === 'number' ? item.properties.magnitude : 0)))
+
+class ProjectionErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(error: Error, info: ErrorInfo) { console.error('Geospatial projection render failure', error, info) }
+  render() { return this.state.failed ? <div className="map-empty-overlay" role="alert"><b>GEOSPATIAL RENDERER UNAVAILABLE</b><span>Observations remain available in the timeline and inspector.</span></div> : this.props.children }
+}
+
+function useContainerSize() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ width: 1, height: 1 })
+  useEffect(() => { const element = ref.current; if (!element) return; const update = () => setSize({ width: Math.max(1, element.clientWidth), height: Math.max(1, element.clientHeight) }); update(); const observer = new ResizeObserver(update); observer.observe(element); return () => observer.disconnect() }, [])
+  return { ref, size }
+}
+
+interface MapController { zoomIn: () => void; zoomOut: () => void; fit: () => void }
+interface ProjectionProps { observations: EventObservation[]; selectedId: string | null; onSelect: (id: string) => void; controllerRef: React.MutableRefObject<MapController | null> }
+
+function Map2D({ observations, selectedId, onSelect, controllerRef }: ProjectionProps) {
+  const { ref, size } = useContainerSize()
+  const [view, setView] = useState({ longitude: 0, latitude: 15, zoom: 1 })
+  const [tileFailed, setTileFailed] = useState(false)
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+  const gesture = useRef<{ distance: number; zoom: number } | null>(null)
+  const updateZoom = useCallback((delta: number) => setView(current => ({ ...current, zoom: Math.max(1, Math.min(7, current.zoom + delta)) })), [])
+  const fit = useCallback(() => {
+    if (!observations.length) { setView({ longitude: 0, latitude: 15, zoom: 1 }); return }
+    const latitudes = observations.map(item => item.latitude!).filter(Number.isFinite)
+    const longitudes = observations.map(item => item.longitude!).filter(Number.isFinite)
+    const latitude = (Math.min(...latitudes) + Math.max(...latitudes)) / 2
+    const longitude = (Math.min(...longitudes) + Math.max(...longitudes)) / 2
+    const span = Math.max(Math.max(...latitudes) - Math.min(...latitudes), (Math.max(...longitudes) - Math.min(...longitudes)) / 2, 1)
+    setView({ latitude, longitude, zoom: Math.max(1, Math.min(6, Math.floor(Math.log2(300 / span)))) })
+  }, [observations])
+  useEffect(() => { controllerRef.current = { zoomIn: () => updateZoom(1), zoomOut: () => updateZoom(-1), fit }; return () => { controllerRef.current = null } }, [controllerRef, fit, updateZoom])
+  const worldSize = TILE_SIZE * 2 ** view.zoom
+  const centerX = longitudeToWorld(view.longitude, worldSize)
+  const centerY = latitudeToWorld(view.latitude, worldSize)
+  const tiles = useMemo(() => {
+    const result: Array<{ x: number; y: number; wrappedX: number; key: string }> = []
+    const minimumX = Math.floor((centerX - size.width / 2) / TILE_SIZE) - 1
+    const maximumX = Math.floor((centerX + size.width / 2) / TILE_SIZE) + 1
+    const minimumY = Math.max(0, Math.floor((centerY - size.height / 2) / TILE_SIZE) - 1)
+    const maximumY = Math.min(2 ** view.zoom - 1, Math.floor((centerY + size.height / 2) / TILE_SIZE) + 1)
+    for (let y = minimumY; y <= maximumY; y += 1) for (let x = minimumX; x <= maximumX; x += 1) { const wrappedX = ((x % 2 ** view.zoom) + 2 ** view.zoom) % 2 ** view.zoom; result.push({ x, y, wrappedX, key: `${view.zoom}/${x}/${y}` }) }
+    return result
+  }, [centerX, centerY, size, view.zoom])
+  const pan = (dx: number, dy: number) => setView(current => { const currentSize = TILE_SIZE * 2 ** current.zoom; const x = longitudeToWorld(current.longitude, currentSize) - dx; const y = Math.max(0, Math.min(currentSize, latitudeToWorld(current.latitude, currentSize) - dy)); return { ...current, longitude: worldToLongitude(((x % currentSize) + currentSize) % currentSize, currentSize), latitude: worldToLatitude(y, currentSize) } })
+  const pointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const previous = pointers.current.get(event.pointerId); if (!previous) return
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    const values = [...pointers.current.values()]
+    if (values.length === 1) pan(event.clientX - previous.x, event.clientY - previous.y)
+    if (values.length === 2) { const distance = Math.hypot(values[0].x - values[1].x, values[0].y - values[1].y); if (gesture.current && Math.abs(distance - gesture.current.distance) > 30) { updateZoom(distance > gesture.current.distance ? 1 : -1); gesture.current = { distance, zoom: view.zoom } } else if (!gesture.current) gesture.current = { distance, zoom: view.zoom } }
+  }
+  return <div ref={ref} className="geo-stage map-2d-stage" aria-label="Interactive OpenStreetMap earthquake map" onWheel={(event: WheelEvent<HTMLDivElement>) => { event.preventDefault(); updateZoom(event.deltaY < 0 ? 1 : -1) }} onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }) }} onPointerMove={pointerMove} onPointerUp={event => { pointers.current.delete(event.pointerId); gesture.current = null }} onPointerCancel={event => { pointers.current.delete(event.pointerId); gesture.current = null }}>
+    <div className="map-tile-layer" aria-hidden="true">{tiles.map(tile => <img key={tile.key} src={`https://tile.openstreetmap.org/${view.zoom}/${tile.wrappedX}/${tile.y}.png`} alt="" draggable={false} onError={() => setTileFailed(true)} style={{ left: tile.x * TILE_SIZE - centerX + size.width / 2, top: tile.y * TILE_SIZE - centerY + size.height / 2 }} />)}</div>
+    {tileFailed && <div className="base-layer-warning" role="status">MAP BASE LAYER UNAVAILABLE · OBSERVATIONS REMAIN INTERACTIVE</div>}
+    {observations.map(item => { const left = longitudeToWorld(item.longitude!, worldSize) - centerX + size.width / 2; const top = latitudeToWorld(item.latitude!, worldSize) - centerY + size.height / 2; const selected = item.id === selectedId; return <button key={item.id} type="button" className={`geo-marker ${item.freshness_state === 'OFFLINE_CACHE' || item.cache_state === 'AVAILABLE' ? 'cached-marker' : ''}`} data-selected={selected} style={{ left, top, width: markerRadius(item) * 2, height: markerRadius(item) * 2 }} title={item.label} aria-label={`Select earthquake: ${item.label}`} onPointerDown={event => event.stopPropagation()} onClick={() => onSelect(item.id)} /> })}
+    <a className="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · Data: USGS</a>
+  </div>
+}
+
+interface GlobeNode { id: string; observation: EventObservation | null; fx: number; fy: number; fz: number; selected: boolean; kind: 'EARTH' | 'GRID' | 'EVENT' }
+function Globe3D({ observations, selectedId, onSelect, controllerRef }: ProjectionProps) {
+  const { ref, size } = useContainerSize()
+  const graphRef = useRef<{ cameraPosition: (position?: { x: number; y: number; z: number }, lookAt?: { x: number; y: number; z: number }, duration?: number) => { x: number; y: number; z: number } } | null>(null)
+  const nodes = useMemo(() => {
+    const grid: GlobeNode[] = []
+    for (let latitude = -75; latitude <= 75; latitude += 15) for (let longitude = -180; longitude < 180; longitude += 15) { const phi = (90 - latitude) * Math.PI / 180; const theta = (longitude + 180) * Math.PI / 180; grid.push({ id: `grid-${latitude}-${longitude}`, observation: null, fx: -100.5 * Math.sin(phi) * Math.cos(theta), fy: 100.5 * Math.cos(phi), fz: 100.5 * Math.sin(phi) * Math.sin(theta), selected: false, kind: 'GRID' }) }
+    return [{ id: 'earth', observation: null, fx: 0, fy: 0, fz: 0, selected: false, kind: 'EARTH' as const }, ...grid, ...observations.map(item => { const phi = (90 - item.latitude!) * Math.PI / 180; const theta = (item.longitude! + 180) * Math.PI / 180; const radius = 103; return { id: item.id, observation: item, fx: -radius * Math.sin(phi) * Math.cos(theta), fy: radius * Math.cos(phi), fz: radius * Math.sin(phi) * Math.sin(theta), selected: item.id === selectedId, kind: 'EVENT' as const } })]
+  }, [observations, selectedId])
+  const cameraDistance = useRef(330)
+  const zoom = useCallback((factor: number) => { cameraDistance.current = Math.max(150, Math.min(600, cameraDistance.current * factor)); graphRef.current?.cameraPosition({ x: 0, y: 0, z: cameraDistance.current }, { x: 0, y: 0, z: 0 }, 250) }, [])
+  useEffect(() => { controllerRef.current = { zoomIn: () => zoom(.8), zoomOut: () => zoom(1.25), fit: () => { cameraDistance.current = 330; graphRef.current?.cameraPosition({ x: 0, y: 0, z: 330 }, { x: 0, y: 0, z: 0 }, 500) } }; return () => { controllerRef.current = null } }, [controllerRef, zoom])
+  return <div ref={ref} className="geo-stage globe-stage" aria-label="Interactive 3D earthquake globe"><ForceGraph3D<GlobeNode, never> ref={graphRef} width={size.width} height={size.height} graphData={{ nodes, links: [] }} backgroundColor="#030a0f" showNavInfo={false} enableNavigationControls enableNodeDrag={false} cooldownTicks={0} d3AlphaDecay={1} nodeLabel={(node: GlobeNode) => node.observation?.label ?? ''} nodeColor={(node: GlobeNode) => node.kind === 'EARTH' ? '#102630' : node.kind === 'GRID' ? 'rgba(82,118,128,.5)' : node.selected ? '#fff7ed' : node.observation?.freshness_state === 'OFFLINE_CACHE' ? '#fbbf24' : '#fb923c'} nodeOpacity={0.9} nodeVal={(node: GlobeNode) => node.kind === 'EARTH' ? 15625 : node.kind === 'GRID' ? .025 : node.selected ? 4 : Math.max(.8, markerRadius(node.observation!) / 5)} onNodeClick={(node: GlobeNode) => { if (node.observation) onSelect(node.id) }} /><span className="globe-label">NEUTRAL EARTH · WGS 84 · DRAG TO ROTATE</span></div>
+}
 
 export function MonitorMap() {
-  const { state, dispatch } = useMonitor(); const visible = filteredObservations(state); const [zoom, setZoom] = useState(1); const [offset, setOffset] = useState({ x: 0, y: 0 }); const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
-  const move = (event: PointerEvent) => { if (drag) { setOffset((current) => ({ x: current.x + event.clientX - drag.x, y: current.y + event.clientY - drag.y })); setDrag({ x: event.clientX, y: event.clientY }) } }
-  const wheel = (event: WheelEvent) => { event.preventDefault(); setZoom((current) => Math.min(4, Math.max(.75, current + (event.deltaY < 0 ? .2 : -.2)))) }
-  return <section className="monitor-panel monitor-map" aria-labelledby="monitor-map-title"><header><div className="monitor-panel-title"><span>GEOSPATIAL OPERATIONS · USGS</span><h2 id="monitor-map-title">Global Earthquake Monitor</h2></div><div className="map-tools"><button onClick={() => setZoom((value) => Math.min(4, value + .25))} aria-label="Zoom in">+</button><button onClick={() => setZoom((value) => Math.max(.75, value - .25))} aria-label="Zoom out">−</button><button onClick={() => { setZoom(1); setOffset({ x: 0, y: 0 }) }}>RESET</button></div></header><div className="monitor-map-stage" onWheel={wheel} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setDrag({ x: event.clientX, y: event.clientY }) }} onPointerMove={move} onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}><div className="world-grid" style={{ transform: `translate(${offset.x}px,${offset.y}px) scale(${zoom})` }} aria-hidden="true"><div className="world-contours" /></div>{visible.filter((item) => item.latitude !== null && item.longitude !== null).map((item) => { const magnitude = typeof item.properties.magnitude === 'number' ? item.properties.magnitude : null; const size = Math.min(30, Math.max(10, 9 + (magnitude ?? 0) * 2.4)); const selected = item.id === state.selectedObservationId; return <button className={`observation-marker earthquake-marker ${item.freshness_state === 'OFFLINE_CACHE' ? 'cached-marker' : ''}`} data-selected={selected} data-fresh={item.freshness_state === 'LIVE'} key={item.id} style={{ left: `${((item.longitude! + 180) / 360) * 100}%`, top: `${((90 - item.latitude!) / 180) * 100}%`, width: size, height: size }} onClick={(event) => { event.stopPropagation(); dispatch({ type: 'SELECT', id: item.id }) }} aria-label={`Select magnitude ${magnitude ?? 'unknown'} earthquake: ${item.label}`}>{selected && <span><b>M {magnitude ?? '—'}</b>{item.properties.place as string ?? item.label}<small>{formatLocalDateTime(item.observed_at)}</small></span>}</button> })}{visible.length === 0 && <div className="map-empty-overlay"><b>NO EARTHQUAKES IN VIEW</b><span>{state.observations.length ? 'Adjust the active filters.' : 'Refresh the USGS feed to retrieve observations.'}</span></div>}<span className="local-map-attribution">LOCAL VECTOR BASE · WGS 84 · DATA: USGS</span></div></section>
+  const { state, dispatch } = useMonitor()
+  const visible = useMemo(() => filteredObservations(state).filter(item => item.latitude !== null && item.longitude !== null), [state])
+  const controllerRef = useRef<MapController | null>(null)
+  const projectionProps = { observations: visible, selectedId: state.selectedObservationId, onSelect: (id: string) => dispatch({ type: 'SELECT', id }), controllerRef }
+  return <section className="monitor-panel monitor-map" aria-labelledby="monitor-map-title"><header><div className="monitor-panel-title"><span>GEOSPATIAL OPERATIONS · USGS</span><h2 id="monitor-map-title">Global Earthquake Monitor</h2></div><div className="map-tools"><div className="projection-toggle" role="group" aria-label="Map projection">{(['2D', 'GLOBE'] as const).map(projection => <button key={projection} aria-pressed={state.projection === projection} onClick={() => dispatch({ type: 'SET_PROJECTION', projection })}>{projection}</button>)}</div><button onClick={() => controllerRef.current?.zoomIn()} aria-label="Zoom in">+</button><button onClick={() => controllerRef.current?.zoomOut()} aria-label="Zoom out">−</button><button onClick={() => controllerRef.current?.fit()} aria-label="Reset and fit earthquake observations">FIT EVENTS</button></div></header><div className="monitor-map-stage"><ProjectionErrorBoundary>{state.projection === '2D' ? <Map2D {...projectionProps} /> : <Globe3D {...projectionProps} />}</ProjectionErrorBoundary>{visible.length === 0 && <div className="map-empty-overlay"><b>NO EARTHQUAKES IN VIEW</b><span>{state.observations.length ? 'Adjust the active filters.' : 'Refresh the USGS feed to retrieve observations.'}</span></div>}</div></section>
 }

@@ -10,10 +10,12 @@ export interface MonitorState {
   pinnedObservations: ReadonlySet<string>
   feedHealthSummary: { configuredSources: number; state: FeedHealthState; healthy: number; degraded: number; offline: number; error: string | null; lastAttemptAt: string | null; lastSuccessAt: string | null; consecutiveFailures: number; cachedObservations: number; cacheState: 'CURRENT' | 'AVAILABLE' | 'EMPTY' }
   systemState: SystemState
+  projection: '2D' | 'GLOBE'
 }
 export type MonitorAction =
   | { type: 'SET_FILTER'; key: keyof MonitorFilters; value: string }
   | { type: 'SELECT'; id: string | null }
+  | { type: 'SET_PROJECTION'; projection: '2D' | 'GLOBE' }
   | { type: 'SET_OBSERVATIONS'; observations: EventObservation[] }
   | { type: 'TOGGLE_LAYER'; id: string }
   | { type: 'SET_LAYER_ENABLED'; id: string }
@@ -23,12 +25,13 @@ export type MonitorAction =
 export const initialMonitorState: MonitorState = {
   observations: [], selectedObservationId: null, enabledLayers: new Set(),
   filters: { region: 'ALL', source: 'ALL', confidence: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL' },
-  pinnedObservations: new Set(), feedHealthSummary: { configuredSources: 0, state: 'UNKNOWN', healthy: 0, degraded: 0, offline: 0, error: null, lastAttemptAt: null, lastSuccessAt: null, consecutiveFailures: 0, cachedObservations: 0, cacheState: 'EMPTY' }, systemState: 'DEGRADED',
+  pinnedObservations: new Set(), feedHealthSummary: { configuredSources: 0, state: 'UNKNOWN', healthy: 0, degraded: 0, offline: 0, error: null, lastAttemptAt: null, lastSuccessAt: null, consecutiveFailures: 0, cachedObservations: 0, cacheState: 'EMPTY' }, systemState: 'DEGRADED', projection: '2D',
 }
 
 export function monitorReducer(state: MonitorState, action: MonitorAction): MonitorState {
   if (action.type === 'SET_FILTER') return { ...state, filters: { ...state.filters, [action.key]: action.value } as MonitorFilters }
   if (action.type === 'SELECT') return { ...state, selectedObservationId: action.id }
+  if (action.type === 'SET_PROJECTION') return { ...state, projection: action.projection }
   if (action.type === 'SET_OBSERVATIONS') return { ...state, observations: action.observations, selectedObservationId: action.observations.some((item) => item.id === state.selectedObservationId) ? state.selectedObservationId : null }
   if (action.type === 'SET_HEALTH') return { ...state, systemState: action.systemState ?? state.systemState, feedHealthSummary: { configuredSources: action.configuredSources, state: action.state, healthy: action.state === 'HEALTHY' ? 1 : 0, degraded: action.state === 'DEGRADED' || action.state === 'UNKNOWN' ? 1 : 0, offline: action.state === 'OFFLINE' ? 1 : 0, error: action.error ?? null, lastAttemptAt: action.lastAttemptAt ?? null, lastSuccessAt: action.lastSuccessAt ?? null, consecutiveFailures: action.consecutiveFailures ?? 0, cachedObservations: action.cachedObservations ?? state.observations.length, cacheState: action.cacheState ?? (state.observations.length ? 'AVAILABLE' : 'EMPTY') } }
   if (action.type === 'SET_LAYER_ENABLED') return { ...state, enabledLayers: new Set([...state.enabledLayers, action.id]) }
