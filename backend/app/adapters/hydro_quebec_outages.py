@@ -13,7 +13,9 @@ from .base import SourceAdapter, SourceMetadata
 from ..domain import EventObservationInput, FeedHealthSnapshot
 from ..models import FeedHealthState, FreshnessState, VerificationState
 
-HYDRO_QUEBEC_OUTAGES_URL = "https://pannes.hydroquebec.com/pannes/donnees/v3_0/open_data/interruptions.json"
+HYDRO_QUEBEC_BASE_URL = "https://pannes.hydroquebec.com/pannes/donnees/v3_0"
+HYDRO_QUEBEC_VERSION_URL = f"{HYDRO_QUEBEC_BASE_URL}/bisversion.json"
+HYDRO_QUEBEC_OUTAGES_URL = HYDRO_QUEBEC_VERSION_URL
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_RECORDS = 10000
 
@@ -55,7 +57,7 @@ def _records(value: Any) -> Iterable[dict[str, Any]]:
     if isinstance(value, list):
         for item in value: yield from _records(item)
     elif isinstance(value, dict):
-        affected = _first(value, "clients_hors_service", "clientsInterrompus", "customers_affected", "nb_clients")
+        affected = _first(value, "clients_hors_service", "clientsInterrompus", "nbClientsInterrompus", "customers_affected", "nb_clients")
         if affected is not None: yield value
         else:
             for child in value.values(): yield from _records(child)
@@ -71,22 +73,44 @@ class HydroQuebecOutageAdapter(SourceAdapter):
         supports_history=False, supports_live=True, supports_offline_cache=True,
         poll_interval=timedelta(minutes=15), rate_limit="No numeric limit published; SpecterLoom polls no faster than every 15 minutes.")
 
-    def __init__(self, client: httpx.AsyncClient | None = None) -> None: self._client = client
+    def __init__(self, client: httpx.AsyncClient | None = None) -> None:
+        self._client = client
+        self._current_dataset_url: str | None = None
+
+    @staticmethod
+    def _version(payload: Any) -> str:
+        if isinstance(payload, (str, int)) and not isinstance(payload, bool): version = str(payload).strip()
+        elif isinstance(payload, dict):
+            value = _first(payload, "version", "bisversion")
+            version = str(value).strip() if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
+        else: version = ""
+        if not version or len(version) > 80 or not all(character.isalnum() or character in "_-" for character in version):
+            raise ValueError("Hydro-Québec returned an invalid outage dataset version")
+        return version
+
+    @staticmethod
+    async def _get_json(client: httpx.AsyncClient, url: str) -> Any:
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname != "pannes.hydroquebec.com": raise RuntimeError("Outage endpoint safety policy rejected the URL")
+        async with client.stream("GET", url, headers={"Accept":"application/json"}) as response:
+            if response.is_redirect: raise RuntimeError("Hydro-Québec returned an unexpected redirect")
+            response.raise_for_status(); body = bytearray()
+            async for chunk in response.aiter_bytes():
+                body.extend(chunk)
+                if len(body) > MAX_RESPONSE_BYTES: raise ValueError("Hydro-Québec response exceeded the size limit")
+        try: return json.loads(body)
+        except json.JSONDecodeError as exc: raise ValueError("Hydro-Québec returned invalid JSON") from exc
 
     async def fetch(self, **query: Any) -> Iterable[Any]:
         if query: raise ValueError("Hydro-Québec current-interruptions scope cannot be changed")
-        parsed = urlparse(HYDRO_QUEBEC_OUTAGES_URL)
-        if parsed.scheme != "https" or parsed.hostname != "pannes.hydroquebec.com": raise RuntimeError("Outage endpoint safety policy rejected the URL")
         owns = self._client is None
         client = self._client or httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5), follow_redirects=False, headers={"User-Agent":"SpecterLoom/0.4 infrastructure-impact monitor"})
         try:
-            async with client.stream("GET", HYDRO_QUEBEC_OUTAGES_URL, headers={"Accept":"application/json"}) as response:
-                if response.is_redirect: raise RuntimeError("Hydro-Québec returned an unexpected redirect")
-                response.raise_for_status(); body = bytearray()
-                async for chunk in response.aiter_bytes():
-                    body.extend(chunk)
-                    if len(body) > MAX_RESPONSE_BYTES: raise ValueError("Hydro-Québec response exceeded the size limit")
-            payload = json.loads(body)
+            version = self._version(await self._get_json(client, HYDRO_QUEBEC_VERSION_URL))
+            dataset_url = f"{HYDRO_QUEBEC_BASE_URL}/bismarkers{version}.json"
+            payload = await self._get_json(client, dataset_url)
+            if not isinstance(payload, (dict, list)): raise ValueError("Hydro-Québec outage dataset must be an object or array")
+            self._current_dataset_url = dataset_url
             return list(_records(payload))[:MAX_RECORDS]
         finally:
             if owns: await client.aclose()
@@ -98,7 +122,7 @@ class HydroQuebecOutageAdapter(SourceAdapter):
 
     def normalize(self, record: Any) -> EventObservationInput:
         if not isinstance(record, dict): raise ValueError("Hydro-Québec outage record must be an object")
-        affected = _integer(_first(record, "clients_hors_service", "clientsInterrompus", "customers_affected", "nb_clients"), "customers affected")
+        affected = _integer(_first(record, "clients_hors_service", "clientsInterrompus", "nbClientsInterrompus", "customers_affected", "nb_clients"), "customers affected")
         served = _integer(_first(record, "clients_total", "clientsDesservis", "customers_served"), "customers served")
         if affected is None: raise ValueError("Hydro-Québec record has no affected-customer count")
         if served is not None and affected > served: raise ValueError("customers affected cannot exceed customers served")
@@ -121,7 +145,8 @@ class HydroQuebecOutageAdapter(SourceAdapter):
         percent = round(affected / served * 100, 4) if served else None
         retained = {"provider":provider, "affected_area":area, "customers_affected":affected, "customers_served":served, "percent_affected":percent, "started_at":started.isoformat() if started else None, "updated_at":updated.isoformat() if updated else None, "estimated_restoration_at":restoration.isoformat() if restoration else None, "coverage_scope":self.metadata.geography, "source_status":"CURRENT INTERRUPTION", "cause":None, "customer_unit":"customers", "adapter":"HydroQuebecOutageAdapter", "normalizer":"EventObservation"}
         evidence = json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        result = EventObservationInput(event_type="POWER_OUTAGE", entity_type="LOCATION" if geometry else None, label=f"Power service interruption · {area}", latitude=lat, longitude=lon, geometry=geometry, observed_at=observed, source_updated_at=updated, retrieved_at=retrieved, first_observed=retrieved, last_observed=retrieved, source_id=self.metadata.id, source_record_id=record_id, source_reference=HYDRO_QUEBEC_OUTAGES_URL, verification_state=VerificationState.SOURCE_REPORTED, freshness_state=FreshnessState.UNKNOWN, status="ACTIVE", properties=retained, raw_evidence_ref=HYDRO_QUEBEC_OUTAGES_URL, evidence_hash=hashlib.sha256(evidence.encode()).hexdigest(), tags=["POWER OUTAGE", "HYDRO-QUÉBEC", "SOURCE REPORTED"])
+        source_url = getattr(self, "_current_dataset_url", None) or HYDRO_QUEBEC_VERSION_URL
+        result = EventObservationInput(event_type="POWER_OUTAGE", entity_type="LOCATION" if geometry else None, label=f"Power service interruption · {area}", latitude=lat, longitude=lon, geometry=geometry, observed_at=observed, source_updated_at=updated, retrieved_at=retrieved, first_observed=retrieved, last_observed=retrieved, source_id=self.metadata.id, source_record_id=record_id, source_reference=source_url, verification_state=VerificationState.SOURCE_REPORTED, freshness_state=FreshnessState.UNKNOWN, status="ACTIVE", properties=retained, raw_evidence_ref=source_url, evidence_hash=hashlib.sha256(evidence.encode()).hexdigest(), tags=["POWER OUTAGE", "HYDRO-QUÉBEC", "SOURCE REPORTED"])
         result.freshness_state = self.get_freshness(result)
         return self.validate(result)
 

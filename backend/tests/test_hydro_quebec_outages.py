@@ -57,3 +57,70 @@ def test_upsert_lifecycle_cache_and_independent_health(database_path):
 
 class FixedAdapterFailure(HydroQuebecOutageAdapter):
     async def fetch(self, **query): raise RuntimeError("source unavailable")
+
+
+def test_fetch_uses_versioned_current_marker_flow_and_dataset_reference():
+    requested = []
+    def handler(request):
+        requested.append(str(request.url))
+        if request.url.path.endswith("/bisversion.json"):
+            return __import__('httpx').Response(200, json={"version": "20260824_2200"})
+        if request.url.path.endswith("/bismarkers20260824_2200.json"):
+            return __import__('httpx').Response(200, json={"outages": [row()]})
+        return __import__('httpx').Response(404)
+    async def run():
+        import httpx
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            adapter = HydroQuebecOutageAdapter(client=client)
+            records = list(await adapter.fetch())
+            assert len(records) == 1
+            normalized = adapter.normalize(records[0])
+            assert normalized.source_reference.endswith("/bismarkers20260824_2200.json")
+    asyncio.run(run())
+    assert [url.rsplit('/', 1)[-1] for url in requested] == ["bisversion.json", "bismarkers20260824_2200.json"]
+
+
+@pytest.mark.parametrize("payload", [{}, {"version": "../private"}, {"version": True}, []])
+def test_invalid_version_response_is_rejected_without_dataset_request(payload):
+    requested = []
+    def handler(request):
+        requested.append(str(request.url)); return __import__('httpx').Response(200, json=payload)
+    async def run():
+        import httpx
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            with pytest.raises(ValueError, match="invalid outage dataset version"):
+                await HydroQuebecOutageAdapter(client=client).fetch()
+    asyncio.run(run())
+    assert len(requested) == 1 and requested[0].endswith("/bisversion.json")
+
+
+def test_marker_404_degrades_only_power_and_preserves_healthy_usgs(database_path):
+    import httpx
+    def handler(request):
+        if request.url.path.endswith("/bisversion.json"): return httpx.Response(200, json={"version": 42})
+        return httpx.Response(404, request=request)
+    async def run():
+        engine=build_engine(database_path); Base.metadata.create_all(engine); Session=sessionmaker(bind=engine,expire_on_commit=False)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            with Session() as session:
+                session.add(FeedHealth(source_id="usgs-earthquake", status=FeedHealthState.HEALTHY)); session.commit()
+                with pytest.raises(httpx.HTTPStatusError): await refresh_outages(session, HydroQuebecOutageAdapter(client=client))
+                assert session.get(FeedHealth, "hydro-quebec-outages").status == FeedHealthState.DEGRADED
+                assert session.get(FeedHealth, "hydro-quebec-outages").last_error.startswith("Client error '404")
+                assert session.get(FeedHealth, "usgs-earthquake").status == FeedHealthState.HEALTHY
+    asyncio.run(run())
+
+
+def test_monitor_aggregate_counts_each_source_health_independently(database_path):
+    from app.api.monitor import monitor_status
+    engine=build_engine(database_path); Base.metadata.create_all(engine); Session=sessionmaker(bind=engine,expire_on_commit=False)
+    with Session() as session:
+        session.add_all([
+            FeedHealth(source_id="usgs-earthquake", status=FeedHealthState.HEALTHY),
+            FeedHealth(source_id="nws-alerts", status=FeedHealthState.HEALTHY),
+            FeedHealth(source_id="nasa-firms", status=FeedHealthState.HEALTHY),
+            FeedHealth(source_id="hydro-quebec-outages", status=FeedHealthState.DEGRADED, last_error="marker 404"),
+        ]); session.commit()
+        status = monitor_status(session=session)
+        assert (status.configured_sources, status.healthy, status.degraded, status.offline) == (4, 3, 1, 0)
+        assert status.system_state.value == "DEGRADED"

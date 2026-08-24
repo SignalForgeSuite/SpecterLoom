@@ -6,7 +6,7 @@ export type UserRole = 'OPERATOR' | 'RESEARCHER' | 'MANAGER' | 'ADMIN'
 export interface AuthUser { id: number; username: string; display_name: string; role: UserRole; is_active: boolean; last_login_at: string | null }
 export interface LoginResult { access_token: string; token_type: 'bearer'; expires_at: string; user: AuthUser }
 export interface MonitorSource { id: string; name: string; source_type: string; geography: string; requires_credentials: boolean; configured: boolean; supports_history: boolean; supports_live: boolean; supports_offline_cache: boolean; license: string; attribution: string; feed_url: string }
-export interface FeedHealth { source_id: string; status: import('./core/contracts').FeedHealthState; last_attempt_at: string | null; last_success_at: string | null; last_failure_at: string | null; consecutive_failures: number; last_error: string | null }
+export interface FeedHealth { source_id: string; status: import('./core/contracts').FeedHealthState; last_attempt_at: string | null; last_success_at: string | null; last_failure_at: string | null; consecutive_failures: number; last_error: string | null; fetched_record_count: number; cache_status: import('./core/contracts').CacheState; geographic_coverage: string | null }
 export interface MonitorStatus { system_state: import('./core/contracts').SystemState; configured_sources: number; healthy: number; degraded: number; offline: number; cached_observations: number; cache_state: import('./core/contracts').CacheState; last_success_at: string | null }
 
 export type TransformStatus = 'READY' | 'RUNNING' | 'SUCCESS' | 'ERROR'
