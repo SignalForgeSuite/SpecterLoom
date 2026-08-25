@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ..adapters.usgs_earthquake import USGSEarthquakeAdapter
 from ..domain import EventObservationInput
 from ..database import serialized_write
+from ..source_errors import classify_source_error
 from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, FreshnessState, utc_now
 from .freshness import evaluate_freshness
 
@@ -27,7 +28,7 @@ def record_failure(session: Session, error: Exception) -> FeedHealth:
         health.last_attempt_at = now; health.last_failure_at = now
         health.consecutive_failures = (health.consecutive_failures or 0) + 1
         health.status = FeedHealthState.OFFLINE if health.consecutive_failures >= 3 else FeedHealthState.DEGRADED
-        health.last_error = str(error)[:500]
+        health.last_error = classify_source_error(health.source_id, error).display()
         for record in session.scalars(select(EventObservation).where(EventObservation.source_id == health.source_id)):
             record.cache_state = CacheState.AVAILABLE
         session.commit(); session.refresh(health)

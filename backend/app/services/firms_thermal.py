@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..adapters.firms_thermal import FirmsThermalAdapter
 from ..database import serialized_write
+from ..source_errors import classify_source_error
 from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, utc_now
 from .usgs_earthquakes import _write_observation
 
@@ -27,7 +28,7 @@ def record_failure(session: Session, error: Exception) -> FeedHealth:
         health.consecutive_failures = (health.consecutive_failures or 0) + 1
         cached_records = list(session.scalars(select(EventObservation).where(EventObservation.source_id == health.source_id)))
         health.status = FeedHealthState.OFFLINE if isinstance(error, RuntimeError) or health.consecutive_failures >= 3 else FeedHealthState.DEGRADED
-        health.last_error = str(error)[:500]
+        health.last_error = classify_source_error(health.source_id, error).display()
         for record in cached_records:
             record.cache_state = CacheState.AVAILABLE
         session.commit()

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
@@ -68,8 +69,7 @@ class DriveBCOpen511Adapter(SourceAdapter):
 
     def __init__(self, client: httpx.AsyncClient | None = None) -> None: self._client = client
 
-    async def fetch(self, **query: Any) -> Iterable[Any]:
-        if query: raise ValueError("DriveBC source scope cannot be changed")
+    async def _fetch_once(self) -> Iterable[Any]:
         owns = self._client is None
         client = self._client or httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5), follow_redirects=False, headers={"User-Agent":"SpecterLoom/0.5 transport-disruption monitor"})
         try:
@@ -86,6 +86,18 @@ class DriveBCOpen511Adapter(SourceAdapter):
             return events[:MAX_RECORDS]
         finally:
             if owns: await client.aclose()
+
+    async def fetch(self, **query: Any) -> Iterable[Any]:
+        if query: raise ValueError("DriveBC source scope cannot be changed")
+        for attempt in range(3):
+            try:
+                return await self._fetch_once()
+            except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError) as exc:
+                retryable = not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code == 429 or exc.response.status_code >= 500
+                if not retryable or attempt == 2:
+                    raise
+                await asyncio.sleep(0.05 * (2**attempt))
+        raise AssertionError("bounded DriveBC retry loop exhausted")
 
     async def health_check(self) -> FeedHealthSnapshot:
         now = datetime.now(timezone.utc)

@@ -18,8 +18,15 @@ export function HealthStrip({ userName, role }: { userName: string; role: string
   const sync = health.lastSuccessAt ? formatLocalDateTime(health.lastSuccessAt) : 'NEVER'
   const failed = state.sourceDiagnostics.filter(item => item.status === 'DEGRADED' || item.status === 'OFFLINE')
   const cachedFailures = failed.filter(item => item.cacheStatus === 'AVAILABLE')
+  const failureSummary = (item: (typeof failed)[number]) => {
+    const name = sourceDisplayName(item.name)
+    if (item.error?.startsWith('LOCAL_PERSISTENCE_')) return `${name} LOCAL PERSISTENCE FAILURE`
+    if (item.error?.startsWith('PARTIAL_COVERAGE') || item.error?.startsWith('PARTIAL COVERAGE')) return `${name} PARTIAL COVERAGE`
+    if (item.error?.startsWith('UPSTREAM_5XX')) return `${name} UPSTREAM 5XX`
+    return `${name} LIVE ACCESS UNAVAILABLE`
+  }
   const facts = [['SYSTEM', <StatusChip state={state.systemState} />], ['FEEDS', `${health.configuredSources} · ${health.healthy} HEALTHY · ${health.degraded} DEGRADED · ${health.offline} OFFLINE`], ['CACHE / VISIBLE', `${health.cacheState} · ${health.cachedObservations} CACHED · ${visibleObservations.length} VISIBLE`], [health.state === 'HEALTHY' ? 'LAST SYNC' : 'LAST SUCCESS', sync], ['USER / ROLE', `${userName} · ${role}`], ['FEED CONTROL', <button className="feed-refresh" onClick={() => void refresh()} disabled={refreshing}>{refreshState === 'REFRESHING' ? 'REFRESHING…' : `REFRESH · ${refreshState}`}</button>]] as const
-  return <>{cachedFailures.length > 0 && <div className="offline-banner" role="alert"><b>{state.systemState} · {cachedFailures.map(item => `${sourceDisplayName(item.name)} LIVE ACCESS UNAVAILABLE`).join(' · ')}</b><span>Displaying last successful cached data for {cachedFailures.map(item => sourceDisplayName(item.name)).join(', ')}. Last success: {cachedFailures.map(item => item.lastSuccessAt ? formatLocalDateTime(item.lastSuccessAt) : 'NEVER').join(', ')}.</span></div>}<header className="monitor-health" aria-label="System and feed health">{facts.map(([label, value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</header>{failed.map(item => item.error && <p className="feed-error" role="status" key={item.sourceId}>{sourceDisplayName(item.name)}: {item.error}</p>)}</>
+  return <>{failed.length > 0 && <div className="offline-banner" role="alert"><b>{state.systemState} · {failed.map(failureSummary).join(' · ')}</b>{cachedFailures.length > 0 && <span>Displaying last successful cached data for {cachedFailures.map(item => sourceDisplayName(item.name)).join(', ')}. Last success: {cachedFailures.map(item => item.lastSuccessAt ? formatLocalDateTime(item.lastSuccessAt) : 'NEVER').join(', ')}.</span>}</div>}<header className="monitor-health" aria-label="System and feed health">{facts.map(([label, value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</header>{failed.map(item => item.error && <p className="feed-error" role="status" key={item.sourceId}>{sourceDisplayName(item.name)}: {item.error}</p>)}</>
 }
 
 export function LayerFilters() {

@@ -3,10 +3,12 @@
 from collections.abc import Generator
 from contextlib import contextmanager
 import threading
+import time
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.exc import OperationalError
 
 from .config import settings
 
@@ -47,6 +49,25 @@ def serialized_write():
     """Serialize SQLite write transactions without serializing source fetches."""
     with _write_lock:
         yield
+
+
+def execute_serialized_write(session: Session, operation, *, attempts: int = 3, base_delay: float = 0.05):
+    """Run and commit a replayable unit of work with bounded lock recovery.
+
+    ``operation`` is deliberately rerun after rollback: retrying only ``commit``
+    would silently lose SQLAlchemy's pending unit of work.
+    """
+    for attempt in range(attempts):
+        with serialized_write():
+            try:
+                result = operation(session)
+                session.commit()
+                return result
+            except OperationalError as exc:
+                session.rollback()
+                if "locked" not in str(exc).lower() or attempt == attempts - 1:
+                    raise
+        time.sleep(base_delay * (2**attempt))
 
 
 def get_db() -> Generator[Session, None, None]:
