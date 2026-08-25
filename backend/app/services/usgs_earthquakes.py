@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..adapters.usgs_earthquake import USGSEarthquakeAdapter
 from ..domain import EventObservationInput
+from ..database import serialized_write
 from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, FreshnessState, utc_now
 from .freshness import evaluate_freshness
 
@@ -21,15 +22,16 @@ def _health(session: Session) -> FeedHealth:
 
 
 def record_failure(session: Session, error: Exception) -> FeedHealth:
-    now = utc_now(); health = _health(session)
-    health.last_attempt_at = now; health.last_failure_at = now
-    health.consecutive_failures = (health.consecutive_failures or 0) + 1
-    health.status = FeedHealthState.OFFLINE if health.consecutive_failures >= 3 else FeedHealthState.DEGRADED
-    health.last_error = str(error)[:500]
-    for record in session.scalars(select(EventObservation).where(EventObservation.source_id == health.source_id)):
-        record.cache_state = CacheState.AVAILABLE
-    session.commit(); session.refresh(health)
-    return health
+    with serialized_write():
+        now = utc_now(); health = _health(session)
+        health.last_attempt_at = now; health.last_failure_at = now
+        health.consecutive_failures = (health.consecutive_failures or 0) + 1
+        health.status = FeedHealthState.OFFLINE if health.consecutive_failures >= 3 else FeedHealthState.DEGRADED
+        health.last_error = str(error)[:500]
+        for record in session.scalars(select(EventObservation).where(EventObservation.source_id == health.source_id)):
+            record.cache_state = CacheState.AVAILABLE
+        session.commit(); session.refresh(health)
+        return health
 
 
 def _write_observation(record: EventObservation, incoming: EventObservationInput) -> None:
@@ -52,30 +54,34 @@ async def refresh_usgs(session: Session, adapter: USGSEarthquakeAdapter | None =
     try:
         features = await source.fetch()
         normalized = source.deduplicate(source.normalize(feature) for feature in features)
-        created = updated = 0
-        for incoming in normalized:
-            record = session.scalar(select(EventObservation).where(
-                EventObservation.source_id == incoming.source_id,
-                EventObservation.source_record_id == incoming.source_record_id,
-            ))
-            if record is None:
-                record = EventObservation(source_id=incoming.source_id, source_record_id=incoming.source_record_id, first_observed=incoming.first_observed)
-                session.add(record); created += 1
-                _write_observation(record, incoming)
-            else:
-                existing_updated = record.source_updated_at
-                comparable_updated = existing_updated.replace(tzinfo=timezone.utc) if existing_updated and existing_updated.tzinfo is None else existing_updated
-                if comparable_updated is None or incoming.source_updated_at is None or incoming.source_updated_at >= comparable_updated:
-                    first_observed = record.first_observed
-                    _write_observation(record, incoming); record.first_observed = first_observed; updated += 1
-        health = _health(session); now = utc_now()
-        health.status = FeedHealthState.HEALTHY; health.last_attempt_at = now; health.last_success_at = now
-        health.consecutive_failures = 0; health.last_error = None
-        for record in session.scalars(select(EventObservation).where(EventObservation.source_id == health.source_id)):
-            record.cached_at = now; record.last_successful_refresh = now
-            record.source_health_at_cache = FeedHealthState.HEALTHY; record.cache_state = CacheState.CURRENT
-        session.commit(); session.refresh(health)
-        return created, updated, health
+        with serialized_write():
+            created = updated = 0
+            existing_by_id = {
+                record.source_record_id: record
+                for record in session.scalars(
+                    select(EventObservation).where(EventObservation.source_id == source.metadata.id)
+                )
+            }
+            for incoming in normalized:
+                record = existing_by_id.get(incoming.source_record_id)
+                if record is None:
+                    record = EventObservation(source_id=incoming.source_id, source_record_id=incoming.source_record_id, first_observed=incoming.first_observed)
+                    session.add(record); created += 1
+                    _write_observation(record, incoming)
+                else:
+                    existing_updated = record.source_updated_at
+                    comparable_updated = existing_updated.replace(tzinfo=timezone.utc) if existing_updated and existing_updated.tzinfo is None else existing_updated
+                    if comparable_updated is None or incoming.source_updated_at is None or incoming.source_updated_at >= comparable_updated:
+                        first_observed = record.first_observed
+                        _write_observation(record, incoming); record.first_observed = first_observed; updated += 1
+            health = _health(session); now = utc_now()
+            health.status = FeedHealthState.HEALTHY; health.last_attempt_at = now; health.last_success_at = now
+            health.consecutive_failures = 0; health.last_error = None
+            for record in session.scalars(select(EventObservation).where(EventObservation.source_id == health.source_id)):
+                record.cached_at = now; record.last_successful_refresh = now
+                record.source_health_at_cache = FeedHealthState.HEALTHY; record.cache_state = CacheState.CURRENT
+            session.commit(); session.refresh(health)
+            return created, updated, health
     except Exception as exc:
         session.rollback()
         record_failure(session, exc)
