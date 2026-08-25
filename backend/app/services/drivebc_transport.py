@@ -5,6 +5,7 @@ from ..adapters.drivebc_open511 import DriveBCOpen511Adapter
 from ..database import serialized_write
 from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, FreshnessState, utc_now
 from .usgs_earthquakes import _write_observation
+from ..source_errors import classify_source_error
 
 def _health(session: Session) -> FeedHealth:
     item=session.get(FeedHealth,DriveBCOpen511Adapter.metadata.id)
@@ -13,7 +14,7 @@ def _health(session: Session) -> FeedHealth:
 
 def record_failure(session: Session,error: Exception) -> FeedHealth:
     with serialized_write():
-        now=utc_now(); health=_health(session); health.last_attempt_at=now; health.last_failure_at=now; health.consecutive_failures=(health.consecutive_failures or 0)+1; health.status=FeedHealthState.OFFLINE if health.consecutive_failures>=3 else FeedHealthState.DEGRADED; health.last_error=str(error)[:500]
+        now=utc_now(); health=_health(session); health.last_attempt_at=now; health.last_failure_at=now; health.consecutive_failures=(health.consecutive_failures or 0)+1; health.status=FeedHealthState.OFFLINE if health.consecutive_failures>=3 else FeedHealthState.DEGRADED; health.last_error=classify_source_error(health.source_id,error).display()
         for record in session.scalars(select(EventObservation).where(EventObservation.source_id==health.source_id)): record.cache_state=CacheState.AVAILABLE; record.freshness_state=FreshnessState.OFFLINE_CACHE
         session.commit(); session.refresh(health); return health
 

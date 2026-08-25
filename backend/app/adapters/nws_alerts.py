@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 from urllib.parse import urlparse
@@ -76,7 +77,7 @@ class NWSAlertsAdapter(SourceAdapter):
     def __init__(self, *, client: httpx.AsyncClient | None = None) -> None:
         self._client = client
 
-    async def _request_payload(self) -> dict[str, Any]:
+    async def _request_payload_once(self) -> dict[str, Any]:
         parsed = urlparse(NWS_ALERTS_URL)
         if parsed.scheme != "https" or parsed.hostname != "api.weather.gov":
             raise RuntimeError("NWS endpoint safety policy rejected the URL")
@@ -104,6 +105,17 @@ class NWSAlertsAdapter(SourceAdapter):
         finally:
             if owns_client:
                 await client.aclose()
+
+    async def _request_payload(self) -> dict[str, Any]:
+        for attempt in range(3):
+            try:
+                return await self._request_payload_once()
+            except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError) as exc:
+                retryable = not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code == 429 or exc.response.status_code >= 500
+                if not retryable or attempt == 2:
+                    raise
+                await asyncio.sleep(0.05 * (2**attempt))
+        raise AssertionError("bounded NWS retry loop exhausted")
 
     async def fetch(self, **query: Any) -> Iterable[Any]:
         if query:
