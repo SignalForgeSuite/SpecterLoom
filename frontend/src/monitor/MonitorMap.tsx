@@ -96,7 +96,7 @@ function Map2D({ observations, selectedId, onSelect, controllerRef }: Projection
   </div>
 }
 
-interface GlobeNode { id: string; observation: EventObservation | null; fx: number; fy: number; fz: number; selected: boolean; kind: 'CONTEXT' | 'EVENT' | 'WEATHER' }
+interface GlobeNode { id: string; observation: EventObservation | null; fx: number; fy: number; fz: number; selected: boolean; kind: 'CONTEXT' | 'EVENT' | 'WEATHER'; count?: number }
 const globePoint = (longitude: number, latitude: number, radius: number) => { const point = geographicToCartesian(longitude, latitude, radius); return new THREE.Vector3(point.x, point.y, point.z) }
 const EARTH_DEFAULT_CAMERA = { x: 0, y: 55, z: 325 }
 export const EARTH_MIN_POLAR_ANGLE = THREE.MathUtils.degToRad(90 - EARTH_CAMERA_LATITUDE_LIMIT)
@@ -105,18 +105,19 @@ export const EARTH_MAX_POLAR_ANGLE = THREE.MathUtils.degToRad(90 + EARTH_CAMERA_
 interface SpatialGraphHandle {
   cameraPosition: (position?: { x: number; y: number; z: number }, lookAt?: { x: number; y: number; z: number }, duration?: number) => { x: number; y: number; z: number }
   camera: () => { up: { set: (x: number, y: number, z: number) => void } }
+  renderer: () => { setPixelRatio: (ratio: number) => void }
   controls: () => { minPolarAngle: number; maxPolarAngle: number; enablePan: boolean; screenSpacePanning: boolean; target: { set: (x: number, y: number, z: number) => void }; update: () => void; addEventListener: (name: string, listener: () => void) => void; removeEventListener: (name: string, listener: () => void) => void }
 }
 
 function fallbackEarthTexture() {
-  const canvas = document.createElement('canvas'); canvas.width = 1440; canvas.height = 720
+  const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 512
   const context = canvas.getContext('2d'); if (!context) return null
   const ocean = context.createLinearGradient(0, 0, 0, canvas.height); ocean.addColorStop(0, '#102d3b'); ocean.addColorStop(.5, '#071d29'); ocean.addColorStop(1, '#102d3b'); context.fillStyle = ocean; context.fillRect(0, 0, canvas.width, canvas.height)
   context.strokeStyle = 'rgba(103,232,249,.12)'; context.lineWidth = 1
-  for (let longitude = -180; longitude <= 180; longitude += 30) { const x = (longitude + 180) * 4; context.beginPath(); context.moveTo(x, 0); context.lineTo(x, 720); context.stroke() }
-  for (let latitude = -60; latitude <= 60; latitude += 30) { const y = (90 - latitude) * 4; context.beginPath(); context.moveTo(0, y); context.lineTo(1440, y); context.stroke() }
+  for (let longitude = -180; longitude <= 180; longitude += 30) { const x = (longitude + 180) / 360 * canvas.width; context.beginPath(); context.moveTo(x, 0); context.lineTo(x, canvas.height); context.stroke() }
+  for (let latitude = -60; latitude <= 60; latitude += 30) { const y = (90 - latitude) / 180 * canvas.height; context.beginPath(); context.moveTo(0, y); context.lineTo(canvas.width, y); context.stroke() }
   context.fillStyle = '#234b43'; context.strokeStyle = '#8cb6a2'; context.lineWidth = 2
-  LAND_OUTLINES.forEach(ring => { context.beginPath(); ring.forEach(([longitude, latitude], index) => { const point = [(longitude + 180) * 4, (90 - latitude) * 4]; if (index === 0) context.moveTo(point[0], point[1]); else context.lineTo(point[0], point[1]) }); context.closePath(); context.fill(); context.stroke() })
+  LAND_OUTLINES.forEach(ring => { context.beginPath(); ring.forEach(([longitude, latitude], index) => { const point = [(longitude + 180) / 360 * canvas.width, (90 - latitude) / 180 * canvas.height]; if (index === 0) context.moveTo(point[0], point[1]); else context.lineTo(point[0], point[1]) }); context.closePath(); context.fill(); context.stroke() })
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture
 }
 
@@ -124,7 +125,7 @@ function EarthContext(onImageryState: (available: boolean) => void) {
   const group = new THREE.Group()
   const fallback = fallbackEarthTexture()
   const material = new THREE.MeshPhongMaterial({ map: fallback ?? undefined, color: fallback ? 0xffffff : 0x173b48, shininess: 5, specular: new THREE.Color(0x183d4c) })
-  group.add(new THREE.Mesh(new THREE.SphereGeometry(100, 96, 64), material))
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(100, 64, 40), material))
   new THREE.TextureLoader().load(EARTH_IMAGERY_URL, (texture: { colorSpace: unknown; anisotropy: number }) => {
     texture.colorSpace = THREE.SRGBColorSpace
     texture.anisotropy = 4
@@ -133,7 +134,7 @@ function EarthContext(onImageryState: (available: boolean) => void) {
     fallback?.dispose()
     onImageryState(true)
   }, undefined, () => onImageryState(false))
-  group.add(new THREE.Mesh(new THREE.SphereGeometry(102.2, 64, 40), new THREE.MeshPhongMaterial({ color: 0x4cc9f0, side: THREE.BackSide, transparent: true, opacity: .09, depthWrite: false })))
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(102.2, 48, 28), new THREE.MeshPhongMaterial({ color: 0x4cc9f0, side: THREE.BackSide, transparent: true, opacity: .09, depthWrite: false })))
   return group
 }
 
@@ -148,21 +149,44 @@ function AbstractContext() {
 function weatherGeometry(item: EventObservation) {
   const geometry = item.geometry as { type?: string; coordinates?: unknown } | null; if (!geometry?.coordinates) return new THREE.Group()
   const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates as number[][][][] : [geometry.coordinates as number[][][]]
-  const group = new THREE.Group(); polygons.forEach(polygon => polygon.forEach(ring => { const points = ring.filter(point => point.length >= 2).map(([longitude, latitude]) => globePoint(longitude, latitude, 102)); if (points.length > 1) group.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: .9 }))) }))
+  const group = new THREE.Group(); polygons.forEach(polygon => polygon.forEach(ring => { const stride = Math.max(1, Math.ceil(ring.length / 128)); const points = ring.filter((point, index) => point.length >= 2 && (index % stride === 0 || index === ring.length - 1)).map(([longitude, latitude]) => globePoint(longitude, latitude, 102)); if (points.length > 1) group.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: .9 }))) }))
   return group
 }
 
 function Spatial3D({ observations, selectedId, onSelect, controllerRef, abstract }: ProjectionProps & { abstract: boolean }) {
   const { ref, size } = useContainerSize()
   const graphRef = useRef<SpatialGraphHandle | null>(null)
+  const [earthLod, setEarthLod] = useState(12)
+  const [imageryAvailable, setImageryAvailable] = useState<boolean | null>(null)
+  const contextObject = useMemo(() => abstract ? AbstractContext() : EarthContext(setImageryAvailable), [abstract])
+  useEffect(() => () => {
+    contextObject.traverse((object: any) => {
+      if (object instanceof THREE.Mesh) {
+        object.geometry.dispose()
+        const materials = Array.isArray(object.material) ? object.material : [object.material]
+        materials.forEach((material: any) => { material.map?.dispose?.(); material.dispose() })
+      } else if (object instanceof THREE.Line) { object.geometry.dispose(); object.material.dispose() }
+    })
+  }, [contextObject])
   const nodes = useMemo(() => {
     const context: GlobeNode = { id: abstract ? 'abstract-context' : 'earth-context', observation: null, fx: 0, fy: 0, fz: 0, selected: false, kind: 'CONTEXT' }
-    const events = observations.filter(item => item.latitude !== null && item.longitude !== null).map(item => { const point = globePoint(item.longitude!, item.latitude!, abstract ? 112 + Math.min(24, Number(item.properties.depth_km ?? 0) / 20) : 103); return { id: item.id, observation: item, fx: point.x, fy: point.y, fz: point.z, selected: item.id === selectedId, kind: 'EVENT' as const } })
+    const pointItems = observations.filter(item => item.latitude !== null && item.longitude !== null)
+    const eventGroups = new Map<string, EventObservation[]>()
+    pointItems.forEach(item => {
+      const clusterable = !abstract && earthLod > 0 && item.event_type === 'THERMAL_DETECTION' && item.id !== selectedId
+      const key = clusterable ? `firms:${Math.floor(item.longitude! / earthLod)}:${Math.floor(item.latitude! / earthLod)}` : `event:${item.id}`
+      eventGroups.set(key, [...(eventGroups.get(key) ?? []), item])
+    })
+    const events = [...eventGroups].map(([key, items]) => {
+      const longitude = items.reduce((total, item) => total + item.longitude!, 0) / items.length
+      const latitude = items.reduce((total, item) => total + item.latitude!, 0) / items.length
+      const item = items[0]; const point = globePoint(longitude, latitude, abstract ? 112 + Math.min(24, Number(item.properties.depth_km ?? 0) / 20) : 103)
+      return { id: key, observation: item, fx: point.x, fy: point.y, fz: point.z, selected: item.id === selectedId, kind: 'EVENT' as const, count: items.length }
+    })
     const weather = abstract ? [] : observations.filter(item => item.event_type === 'WEATHER_ALERT' && item.geometry).map(item => ({ id: `weather-${item.id}`, observation: item, fx: 0, fy: 0, fz: 0, selected: item.id === selectedId, kind: 'WEATHER' as const }))
     return [context, ...weather, ...events]
-  }, [abstract, observations, selectedId])
+  }, [abstract, earthLod, observations, selectedId])
   const cameraDistance = useRef(330)
-  const [imageryAvailable, setImageryAvailable] = useState<boolean | null>(null)
   useEffect(() => { if (!abstract) setImageryAvailable(null) }, [abstract])
   const orientEarthCamera = useCallback(() => {
     if (abstract || !graphRef.current) return
@@ -178,9 +202,24 @@ function Spatial3D({ observations, selectedId, onSelect, controllerRef, abstract
   useEffect(() => {
     if (abstract || !graphRef.current) return
     const controls = graphRef.current.controls()
-    const preserveNorthUp = () => { graphRef.current?.camera().up.set(0, 1, 0); controls.target.set(0, 0, 0) }
+    let throttle: number | undefined
+    const preserveNorthUp = () => {
+      graphRef.current?.camera().up.set(0, 1, 0); controls.target.set(0, 0, 0)
+      if (throttle === undefined) throttle = window.setTimeout(() => {
+        throttle = undefined
+        const camera = graphRef.current?.cameraPosition(); if (!camera) return
+        const distance = Math.hypot(camera.x, camera.y, camera.z)
+        setEarthLod(distance > 360 ? 12 : distance > 245 ? 6 : 0)
+      }, 120)
+    }
     controls.addEventListener('change', preserveNorthUp)
-    return () => controls.removeEventListener('change', preserveNorthUp)
+    return () => { controls.removeEventListener('change', preserveNorthUp); if (throttle !== undefined) window.clearTimeout(throttle) }
+  }, [abstract, size.height, size.width])
+  useEffect(() => {
+    if (!graphRef.current) return
+    // A 1.5 DPR cap materially reduces fill-rate in high-DPI split panes while
+    // preserving readable labels and marker picking.
+    graphRef.current.renderer().setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
   }, [abstract, size.height, size.width])
   const moveEarthCamera = useCallback((position: { x: number; y: number; z: number }, distance: number, duration: number) => {
     orientEarthCamera()
@@ -221,7 +260,7 @@ function Spatial3D({ observations, selectedId, onSelect, controllerRef, abstract
     const selected = observations.find(item => item.id === selectedId && item.latitude !== null && item.longitude !== null)
     if (selected) moveEarthCamera(globePoint(selected.longitude!, selected.latitude!, 1), Math.min(cameraDistance.current, 225), 600)
   }, [abstract, moveEarthCamera, observations, selectedId])
-  return <div ref={ref} className="geo-stage globe-stage" aria-label={abstract ? 'Interactive abstract 3D event projection' : 'Interactive geographic Earth globe event projection'}><ForceGraph3D<GlobeNode, never> ref={graphRef} width={size.width} height={size.height} graphData={{ nodes, links: [] }} backgroundColor="#030a0f" showNavInfo={false} enableNavigationControls controlType={abstract ? 'trackball' : 'orbit'} enableNodeDrag={false} cooldownTicks={0} d3AlphaDecay={1} nodeLabel={(node: GlobeNode) => node.observation?.label ?? ''} nodeThreeObject={(node: GlobeNode) => node.kind === 'CONTEXT' ? (abstract ? AbstractContext() : EarthContext(setImageryAvailable)) : node.kind === 'WEATHER' ? weatherGeometry(node.observation!) : undefined} nodeColor={(node: GlobeNode) => node.selected ? '#fff7ed' : node.observation?.freshness_state === 'OFFLINE_CACHE' ? '#fbbf24' : '#fb923c'} nodeOpacity={0.95} nodeVal={(node: GlobeNode) => node.kind !== 'EVENT' ? 0 : node.selected ? 4 : Math.max(.8, markerRadius(node.observation!) / 5)} onNodeClick={(node: GlobeNode) => { if (node.observation) onSelect(node.observation.id) }} />{!abstract && imageryAvailable === false && <div className="base-layer-warning" role="status">BASE IMAGERY UNAVAILABLE · {EARTH_FALLBACK_ATTRIBUTION.toUpperCase()}</div>}<span className="globe-label">{abstract ? 'ABSTRACT 3D · CONCEPTUAL EVENT SPACE · X/Y/Z REFERENCE' : `EARTH GLOBE · WGS 84 · ${imageryAvailable === false ? EARTH_FALLBACK_ATTRIBUTION : EARTH_GEOGRAPHY_ATTRIBUTION}`}</span></div>
+  return <div ref={ref} className="geo-stage globe-stage" aria-label={abstract ? 'Interactive abstract 3D event projection' : 'Interactive geographic Earth globe event projection'}><ForceGraph3D<GlobeNode, never> ref={graphRef} width={size.width} height={size.height} graphData={{ nodes, links: [] }} backgroundColor="#030a0f" showNavInfo={false} enableNavigationControls controlType={abstract ? 'trackball' : 'orbit'} enableNodeDrag={false} cooldownTicks={0} d3AlphaDecay={1} nodeLabel={(node: GlobeNode) => node.count && node.count > 1 ? `${node.count} NASA FIRMS thermal detections` : node.observation?.label ?? ''} nodeThreeObject={(node: GlobeNode) => node.kind === 'CONTEXT' ? contextObject : node.kind === 'WEATHER' ? weatherGeometry(node.observation!) : undefined} nodeColor={(node: GlobeNode) => node.selected ? '#fff7ed' : node.observation?.freshness_state === 'OFFLINE_CACHE' ? '#fbbf24' : '#fb923c'} nodeOpacity={0.95} nodeVal={(node: GlobeNode) => node.kind !== 'EVENT' ? 0 : node.selected ? 4 : Math.max(.8, node.count && node.count > 1 ? 1.2 + Math.log2(node.count) : markerRadius(node.observation!) / 5)} onNodeClick={(node: GlobeNode) => { if (node.observation && (!node.count || node.count === 1)) onSelect(node.observation.id); else if (node.count && node.count > 1) zoom(.8) }} />{!abstract && imageryAvailable === false && <div className="base-layer-warning" role="status">BASE IMAGERY UNAVAILABLE · {EARTH_FALLBACK_ATTRIBUTION.toUpperCase()}</div>}<span className="globe-label">{abstract ? 'ABSTRACT 3D · CONCEPTUAL EVENT SPACE · X/Y/Z REFERENCE' : `EARTH GLOBE · WGS 84 · ${imageryAvailable === false ? EARTH_FALLBACK_ATTRIBUTION : EARTH_GEOGRAPHY_ATTRIBUTION}`}</span></div>
 }
 
 export function MonitorMap() {
