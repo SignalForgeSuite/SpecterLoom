@@ -5,6 +5,9 @@ import { useMonitor } from './MonitorContext'
 import type { EventObservation } from '../core/contracts'
 import { EARTH_CAMERA_LATITUDE_LIMIT, geographicToCartesian, latitudeToWorld, longitudeBounds, longitudeToWorld, nearestWrappedWorldX, TILE_SIZE, uprightEarthCameraDirection, worldToLatitude, worldToLongitude } from './projection'
 import { EARTH_FALLBACK_ATTRIBUTION, EARTH_GEOGRAPHY_ATTRIBUTION, EARTH_IMAGERY_URL, LAND_OUTLINES } from './earthGeography'
+import { RenderGovernor } from './renderGovernor'
+import { WorldOverlayHost } from './WorldOverlayHost'
+import type { ScreenOverlay } from './overlayAllocation'
 const markerRadius = (item: EventObservation) => Math.min(13, Math.max(5, 5 + (typeof item.properties.magnitude === 'number' ? item.properties.magnitude : typeof item.properties.frp === 'number' ? Math.log10(item.properties.frp + 1) : 0)))
 
 class ProjectionErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -22,14 +25,15 @@ function useContainerSize() {
 }
 
 interface MapController { zoomIn: () => void; zoomOut: () => void; fit: () => void; reset?: () => void }
-interface ProjectionProps { observations: EventObservation[]; selectedId: string | null; onSelect: (id: string) => void; controllerRef: React.MutableRefObject<MapController | null> }
+interface ProjectionProps { observations: EventObservation[]; selectedId: string | null; onSelect: (id: string) => void; controllerRef: React.MutableRefObject<MapController | null>; governor: RenderGovernor }
 
-function Map2D({ observations, selectedId, onSelect, controllerRef }: ProjectionProps) {
+function Map2D({ observations, selectedId, onSelect, controllerRef, governor }: ProjectionProps) {
   const { ref, size } = useContainerSize()
   const [view, setView] = useState({ longitude: 0, latitude: 15, zoom: 1 })
   const [tileFailed, setTileFailed] = useState(false)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<{ distance: number; zoom: number } | null>(null)
+  const dragRelease = useRef<(() => void) | null>(null)
   const updateZoom = useCallback((delta: number) => setView(current => ({ ...current, zoom: Math.max(1, Math.min(7, current.zoom + delta)) })), [])
   const fit = useCallback(() => {
     if (!observations.length) { setView({ longitude: 0, latitude: 15, zoom: 1 }); return }
@@ -79,6 +83,11 @@ function Map2D({ observations, selectedId, onSelect, controllerRef }: Projection
     }
     return [...bins].map(([key, value]) => ({ key, ...value }))
   }, [centerX, centerY, observations, selectedId, size, view.zoom, worldSize])
+  const overlays = useMemo<ScreenOverlay[]>(() => pointMarkers.flatMap(marker => {
+    const item = marker.items[0]
+    if (item.id !== selectedId) return []
+    return [{ id: `selected:${item.id}`, kind: 'label', priority: 'SELECTED_TRACKED', selected: true, x: marker.left, y: marker.top - 22, width: Math.min(240, Math.max(80, item.label.length * 7)), height: 24, label: item.label }]
+  }), [pointMarkers, selectedId])
   const pan = (dx: number, dy: number) => setView(current => { const currentSize = TILE_SIZE * 2 ** current.zoom; const x = longitudeToWorld(current.longitude, currentSize) - dx; const y = Math.max(0, Math.min(currentSize, latitudeToWorld(current.latitude, currentSize) - dy)); return { ...current, longitude: worldToLongitude(((x % currentSize) + currentSize) % currentSize, currentSize), latitude: worldToLatitude(y, currentSize) } })
   const pointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const previous = pointers.current.get(event.pointerId); if (!previous) return
@@ -87,11 +96,14 @@ function Map2D({ observations, selectedId, onSelect, controllerRef }: Projection
     if (values.length === 1) pan(event.clientX - previous.x, event.clientY - previous.y)
     if (values.length === 2) { const distance = Math.hypot(values[0].x - values[1].x, values[0].y - values[1].y); if (gesture.current && Math.abs(distance - gesture.current.distance) > 30) { updateZoom(distance > gesture.current.distance ? 1 : -1); gesture.current = { distance, zoom: view.zoom } } else if (!gesture.current) gesture.current = { distance, zoom: view.zoom } }
   }
-  return <div ref={ref} className="geo-stage map-2d-stage" aria-label="Interactive OpenStreetMap event map" onWheel={(event: WheelEvent<HTMLDivElement>) => { event.preventDefault(); updateZoom(event.deltaY < 0 ? 1 : -1) }} onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }) }} onPointerMove={pointerMove} onPointerUp={event => { pointers.current.delete(event.pointerId); gesture.current = null }} onPointerCancel={event => { pointers.current.delete(event.pointerId); gesture.current = null }}>
+  const endPointer = (pointerId: number) => { pointers.current.delete(pointerId); gesture.current = null; if (!pointers.current.size) { dragRelease.current?.(); dragRelease.current = null; governor.requestFrame('camera-focus') } }
+  useEffect(() => () => { dragRelease.current?.(); dragRelease.current = null }, [])
+  return <div ref={ref} className="geo-stage map-2d-stage" aria-label="Interactive OpenStreetMap event map" onWheel={(event: WheelEvent<HTMLDivElement>) => { event.preventDefault(); updateZoom(event.deltaY < 0 ? 1 : -1); governor.requestFrame('camera-focus') }} onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }); dragRelease.current ??= governor.acquireRenderHold('map-2d-drag') }} onPointerMove={pointerMove} onPointerUp={event => endPointer(event.pointerId)} onPointerCancel={event => endPointer(event.pointerId)}>
     <div className="map-tile-layer" aria-hidden="true">{tiles.map(tile => <img key={tile.key} src={`https://tile.openstreetmap.org/${view.zoom}/${tile.wrappedX}/${tile.y}.png`} alt="" draggable={false} onError={() => setTileFailed(true)} style={{ left: tile.x * TILE_SIZE - centerX + size.width / 2, top: tile.y * TILE_SIZE - centerY + size.height / 2 }} />)}</div>
     {tileFailed && <div className="base-layer-warning" role="status">MAP BASE LAYER UNAVAILABLE · OBSERVATIONS REMAIN INTERACTIVE</div>}
     <svg className="weather-polygons" width={size.width} height={size.height} aria-label="NWS alert polygons">{observations.flatMap(item => { const geometry = item.geometry as { type?: string; coordinates?: unknown } | null; if (item.event_type !== 'WEATHER_ALERT' || !geometry?.coordinates) return []; const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates as number[][][][] : [geometry.coordinates as number[][][]]; return polygons.flatMap((polygon, polygonIndex) => polygon.map((ring, ringIndex) => { const points = ring.map(([longitude, latitude]) => `${nearestWrappedWorldX(longitude, centerX, worldSize) - centerX + size.width / 2},${latitudeToWorld(latitude, worldSize) - centerY + size.height / 2}`).join(' '); return <polygon key={`${item.id}-${polygonIndex}-${ringIndex}`} points={points} className={`weather-polygon severity-${(item.severity ?? 'unknown').toLowerCase()}`} data-selected={item.id === selectedId} onPointerDown={event => event.stopPropagation()} onClick={() => onSelect(item.id)}><title>{item.label}</title></polygon> })) })}{observations.flatMap(item => { const geometry = item.geometry as { type?: string; coordinates?: unknown } | null; if (item.source_id !== 'drivebc-open511' || !geometry?.coordinates || !['LineString','MultiLineString'].includes(geometry.type ?? '')) return []; const lines = geometry.type === 'MultiLineString' ? geometry.coordinates as number[][][] : [geometry.coordinates as number[][]]; return lines.map((line, index) => <polyline key={`${item.id}-road-${index}`} points={line.map(([longitude, latitude]) => `${nearestWrappedWorldX(longitude, centerX, worldSize) - centerX + size.width / 2},${latitudeToWorld(latitude, worldSize) - centerY + size.height / 2}`).join(' ')} className="transport-line" data-selected={item.id === selectedId} onPointerDown={event => event.stopPropagation()} onClick={() => onSelect(item.id)}><title>{item.label}</title></polyline>) })}</svg>
     {pointMarkers.map(marker => { const item = marker.items[0]; const selected = item.id === selectedId; const clustered = marker.items.length > 1; const diameter = clustered ? Math.min(46, 24 + Math.log2(marker.items.length) * 3) : markerRadius(item) * 2; return <button key={marker.key} type="button" className={`geo-marker ${clustered ? 'firms-cluster' : ''} ${item.freshness_state === 'OFFLINE_CACHE' || item.cache_state === 'AVAILABLE' ? 'cached-marker' : ''}`} data-selected={selected} style={{ left: marker.left, top: marker.top, width: diameter, height: diameter }} title={clustered ? `${marker.items.length} NASA FIRMS thermal detections` : item.label} aria-label={clustered ? `Zoom into cluster of ${marker.items.length} NASA FIRMS thermal detections` : `Select ${item.event_type.replaceAll('_', ' ').toLowerCase()}: ${item.label}`} onPointerDown={event => event.stopPropagation()} onClick={() => clustered ? updateZoom(1) : onSelect(item.id)}>{clustered ? marker.items.length : null}</button> })}
+    <WorldOverlayHost overlays={overlays} width={size.width} height={size.height} />
     <a className="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · Data: USGS · NWS · NASA FIRMS · Hydro-Québec (Québec) · DriveBC (British Columbia)</a>
   </div>
 }
@@ -107,6 +119,7 @@ interface SpatialGraphHandle {
   camera: () => { up: { set: (x: number, y: number, z: number) => void } }
   renderer: () => { setPixelRatio: (ratio: number) => void }
   controls: () => { minPolarAngle: number; maxPolarAngle: number; enablePan: boolean; screenSpacePanning: boolean; target: { set: (x: number, y: number, z: number) => void }; update: () => void; addEventListener: (name: string, listener: () => void) => void; removeEventListener: (name: string, listener: () => void) => void }
+  refresh: () => void
 }
 
 function fallbackEarthTexture() {
@@ -153,7 +166,7 @@ function weatherGeometry(item: EventObservation) {
   return group
 }
 
-function Spatial3D({ observations, selectedId, onSelect, controllerRef, abstract }: ProjectionProps & { abstract: boolean }) {
+function Spatial3D({ observations, selectedId, onSelect, controllerRef, governor, abstract }: ProjectionProps & { abstract: boolean }) {
   const { ref, size } = useContainerSize()
   const graphRef = useRef<SpatialGraphHandle | null>(null)
   const [earthLod, setEarthLod] = useState(12)
@@ -215,6 +228,7 @@ function Spatial3D({ observations, selectedId, onSelect, controllerRef, abstract
     controls.addEventListener('change', preserveNorthUp)
     return () => { controls.removeEventListener('change', preserveNorthUp); if (throttle !== undefined) window.clearTimeout(throttle) }
   }, [abstract, size.height, size.width])
+  useEffect(() => governor.subscribe(() => graphRef.current?.refresh()), [governor])
   useEffect(() => {
     if (!graphRef.current) return
     // A 1.5 DPR cap materially reduces fill-rate in high-DPI split panes while
@@ -266,7 +280,14 @@ function Spatial3D({ observations, selectedId, onSelect, controllerRef, abstract
 export function MonitorMap() {
   const { state, dispatch, visibleObservations: visible } = useMonitor()
   const controllerRef = useRef<MapController | null>(null)
-  const projectionProps = { observations: visible, selectedId: state.selectedObservationId, onSelect: (id: string) => dispatch({ type: 'SELECT', id }), controllerRef }
+  const governorRef = useRef<RenderGovernor | null>(null)
+  if (!governorRef.current) governorRef.current = new RenderGovernor()
+  const governor = governorRef.current
+  useEffect(() => { const visibility = () => governor.setHidden(document.hidden); document.addEventListener('visibilitychange', visibility); visibility(); return () => { document.removeEventListener('visibilitychange', visibility); governor.dispose() } }, [governor])
+  useEffect(() => governor.requestFrame('source-update'), [governor, visible])
+  useEffect(() => governor.requestFrame('selection'), [governor, state.selectedObservationId])
+  useEffect(() => governor.requestFrame('layer-toggle'), [governor, state.projection])
+  const projectionProps = { observations: visible, selectedId: state.selectedObservationId, onSelect: (id: string) => dispatch({ type: 'SELECT', id }), controllerRef, governor }
   const projectionModes = [{ id: '2D', label: '2D MAP' }, { id: 'ABSTRACT_3D', label: 'ABSTRACT 3D' }, { id: 'GLOBE', label: 'EARTH GLOBE' }] as const
   return <section className="monitor-panel monitor-map" aria-labelledby="monitor-map-title"><header><div className="monitor-panel-title"><span>GEOSPATIAL OPERATIONS · 2D MAP / ABSTRACT 3D / EARTH GLOBE</span><h2 id="monitor-map-title">Global Event Monitor</h2></div><div className="map-tools"><div className="projection-toggle" role="group" aria-label="Monitor projection mode">{projectionModes.map(({ id, label }) => <button key={id} title={`Switch to ${label}`} aria-pressed={state.projection === id} onClick={() => dispatch({ type: 'SET_PROJECTION', projection: id })}>{label}</button>)}</div><button onClick={() => controllerRef.current?.zoomIn()} aria-label="Zoom in">+</button><button onClick={() => controllerRef.current?.zoomOut()} aria-label="Zoom out">−</button>{state.projection === 'GLOBE' && <button onClick={() => controllerRef.current?.reset?.()} aria-label="Reset Earth globe to north-up global view">RESET</button>}<button onClick={() => controllerRef.current?.fit()} aria-label="Fit visible observations">FIT EVENTS</button></div></header><div className="monitor-map-stage"><ProjectionErrorBoundary>{state.projection === '2D' ? <Map2D {...projectionProps} /> : <Spatial3D {...projectionProps} abstract={state.projection === 'ABSTRACT_3D'} />}</ProjectionErrorBoundary>{visible.length === 0 && <div className="map-empty-overlay"><b>NO EVENTS IN VIEW</b><span>{state.observations.length ? 'Adjust the active filters.' : 'Refresh feeds to retrieve observations.'}</span></div>}</div></section>
 }
