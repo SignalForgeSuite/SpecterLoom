@@ -72,3 +72,5 @@ button,input,select,textarea{font-family:inherit}.glass-panel,.glass-card{border
 .timeline-body ol.virtual-timeline li{position:absolute;top:0;left:12px;right:12px;box-sizing:border-box;padding:2px 0}
 .timeline-body ol.virtual-timeline li button{height:64px;overflow:hidden}
 .geo-marker.firms-cluster{display:grid;place-items:center;border-color:#fdba74;background:rgba(194,65,12,.92);color:#fff7ed;font-size:11px;font-weight:800;box-shadow:0 0 0 3px rgba(251,146,60,.2),0 0 16px rgba(249,115,22,.55)}
+
+.provider-select{display:grid;gap:2px;color:#7f98a3;font-size:9px;letter-spacing:.08em}.provider-select select{min-height:30px;border:1px solid rgba(103,232,249,.18);border-radius:5px;background:#081924;color:#d5e7ed;font:10px 'IBM Plex Mono',monospace}.provider-select option:disabled{color:#71808a}
