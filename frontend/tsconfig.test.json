@@ -9,5 +9,5 @@
     "outDir": ".test-build",
     "rootDir": "src"
   },
-  "include": ["src/api.ts", "src/core/**/*.ts", "src/graph/**/*.ts", "src/monitor/store.ts", "src/monitor/projection.ts", "src/monitor/handoff.ts", "src/monitor/renderGovernor.ts", "src/monitor/overlayAllocation.ts", "src/monitor/geoProviders.ts", "src/transforms/**/*.ts", "src/utils/**/*.ts"]
+  "include": ["src/api.ts", "src/core/**/*.ts", "src/mobility/**/*.ts", "src/graph/**/*.ts", "src/monitor/store.ts", "src/monitor/projection.ts", "src/monitor/handoff.ts", "src/monitor/renderGovernor.ts", "src/monitor/overlayAllocation.ts", "src/monitor/geoProviders.ts", "src/transforms/**/*.ts", "src/utils/**/*.ts"]
 }
