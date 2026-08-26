@@ -21,6 +21,8 @@ export interface MonitorFilters {
 export interface MonitorState {
   observations: EventObservation[]
   selectedObservationId: string | null
+  selectedTrackId: string | null
+  trackedTrackId: string | null
   enabledLayers: ReadonlySet<string>
   filters: MonitorFilters
   pinnedObservations: ReadonlySet<string>
@@ -35,6 +37,8 @@ export function sourceDisplayName(name: string): string { return name.toUpperCas
 export type MonitorAction =
   | { type: 'SET_FILTER'; key: keyof MonitorFilters; value: string }
   | { type: 'SELECT'; id: string | null }
+  | { type: 'SELECT_TRACK'; id: string | null }
+  | { type: 'TRACK'; id: string | null }
   | { type: 'SET_PROJECTION'; projection: '2D' | 'ABSTRACT_3D' | 'GLOBE' }
   | { type: 'SET_OBSERVATIONS'; observations: EventObservation[] }
   | { type: 'TOGGLE_LAYER'; id: string }
@@ -45,7 +49,7 @@ export type MonitorAction =
   | { type: 'SET_SOURCE_DIAGNOSTICS'; diagnostics: SourceDiagnostic[] }
 
 export const initialMonitorState: MonitorState = {
-  observations: [], selectedObservationId: null, enabledLayers: new Set(),
+  observations: [], selectedObservationId: null, selectedTrackId: null, trackedTrackId: null, enabledLayers: new Set(),
   filters: { region: 'ALL', source: 'ALL', verification: 'ALL', freshness: 'ALL', timeRange: '24H', minimumMagnitude: 'ALL', weatherSeverity: 'ALL', weatherUrgency: 'ALL', weatherCertainty: 'ALL', minimumCustomersAffected: 'ALL', outageStatus: 'ACTIVE', transportEventType: 'ALL', transportStatus: 'ACTIVE', transportSeverity: 'ALL', roadRegion: 'ALL' },
   pinnedObservations: new Set(), sourceHealth: {}, sourceDiagnostics: [], feedHealthSummary: { configuredSources: 0, state: 'UNKNOWN', healthy: 0, degraded: 0, offline: 0, error: null, lastAttemptAt: null, lastSuccessAt: null, consecutiveFailures: 0, cachedObservations: 0, cacheState: 'EMPTY' }, systemState: 'DEGRADED', projection: '2D',
 }
@@ -53,6 +57,8 @@ export const initialMonitorState: MonitorState = {
 export function monitorReducer(state: MonitorState, action: MonitorAction): MonitorState {
   if (action.type === 'SET_FILTER') return { ...state, filters: { ...state.filters, [action.key]: action.value } as MonitorFilters }
   if (action.type === 'SELECT') return { ...state, selectedObservationId: action.id }
+  if (action.type === 'SELECT_TRACK') return { ...state, selectedTrackId: action.id, selectedObservationId: null }
+  if (action.type === 'TRACK') return { ...state, trackedTrackId: action.id, selectedTrackId: action.id ?? state.selectedTrackId }
   if (action.type === 'SET_PROJECTION') return { ...state, projection: action.projection }
   if (action.type === 'SET_OBSERVATIONS') return { ...state, observations: action.observations, selectedObservationId: action.observations.some((item) => item.id === state.selectedObservationId) ? state.selectedObservationId : null }
   if (action.type === 'SET_SOURCE_HEALTH') return { ...state, sourceHealth: action.health }

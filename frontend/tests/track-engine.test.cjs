@@ -1,0 +1,7 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { TrackEngine, normalizeHeading } = require('../.test-build/mobility/trackEngine.js')
+const fix = (timestamp, received, latitude, longitude) => ({ entity_type:'AIRCRAFT',source_id:'opensky',source_record_id:`fix:${timestamp}`,external_id:'abc',callsign:'TEST',icao24:'abc',latitude,longitude,altitude:1000,heading:90,ground_speed:100,vertical_rate:2,squawk:null,on_ground:false,source_timestamp:new Date(timestamp).toISOString(),received_at:new Date(received).toISOString(),freshness_state:'LIVE',verification_state:'SOURCE_REPORTED',source_name:'OpenSky Network',source_url:'https://opensky-network.org/api/states/all',provider:'OPEN_SKY' })
+test('heading normalization is bounded',()=>assert.equal(normalizeHeading(361),1))
+test('source fixes remain distinct from interpolated visual positions',()=>{ const engine=new TrackEngine({interpolationMs:1000}); engine.ingest([fix(0,0,0,0)],0); const tracks=engine.ingest([fix(1000,1000,10,10)],1500); assert.equal(tracks[0].latestSourceFix.latitude,10); assert.equal(tracks[0].visualPosition.latitude,5); assert.equal(tracks[0].visualPosition.mode,'INTERPOLATED') })
+test('stale tracks freeze at canonical source position',()=>{ const engine=new TrackEngine({staleMs:2000,lostMs:5000}); engine.ingest([fix(0,0,1,2)],0); const track=engine.update(3000)[0]; assert.equal(track.status,'STALE'); assert.deepEqual([track.visualPosition.latitude,track.visualPosition.longitude],[1,2]) })

@@ -24,6 +24,7 @@ from ..services.nws_alerts import refresh_nws
 from ..services.firms_thermal import refresh_firms
 from ..services.hydro_quebec_outages import refresh_outages
 from ..services.drivebc_transport import refresh_transport
+from ..services.aircraft import broker as aircraft_broker
 
 router = APIRouter(tags=["monitor"], dependencies=[Depends(current_user)])
 
@@ -55,6 +56,11 @@ class ObservationRead(BaseModel):
 class MonitorStatusRead(BaseModel):
     system_state: SystemState; configured_sources: int; healthy: int; degraded: int; offline: int
     cached_observations: int; cache_state: CacheState; last_success_at: datetime | None
+
+class AircraftSnapshotRead(BaseModel):
+    tracks: list[dict[str, Any]]; primary_provider: str = "OPEN_SKY"; fallback_provider: str = "ADSB_LOL"
+    active_provider: str | None; status: str; last_attempt: datetime; last_success: datetime | None
+    records_received: int; latency_ms: int | None; cached: bool; error_category: str | None
 
 
 SOURCES = {USGSEarthquakeAdapter.metadata.id: (USGSEarthquakeAdapter.metadata, USGS_FEED_URL), NWSAlertsAdapter.metadata.id: (NWSAlertsAdapter.metadata, NWS_ALERTS_URL), FirmsThermalAdapter.metadata.id: (FirmsThermalAdapter.metadata, FIRMS_BASE_URL), HydroQuebecOutageAdapter.metadata.id: (HydroQuebecOutageAdapter.metadata, HYDRO_QUEBEC_OUTAGES_URL), DriveBCOpen511Adapter.metadata.id: (DriveBCOpen511Adapter.metadata, DRIVEBC_OPEN511_URL)}
@@ -104,6 +110,15 @@ def source_health(source_id: str, session: Session = Depends(get_db), _user: Use
 @router.get("/monitor/observations", response_model=list[ObservationRead])
 def observations(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> list[ObservationRead]:
     return [_observation(record) for record in list_observations(session)]
+
+@router.get("/monitor/mobility/aircraft", response_model=AircraftSnapshotRead)
+async def aircraft(lamin: float, lomin: float, lamax: float, lomax: float, _user: User = Depends(current_user)) -> AircraftSnapshotRead:
+    if not (-90 <= lamin < lamax <= 90 and -180 <= lomin < lomax <= 180): raise HTTPException(422,"Invalid WGS84 bounds")
+    if (lamax-lamin)*(lomax-lomin)>10_000: raise HTTPException(422,"Aircraft viewport is too large")
+    snapshot=await aircraft_broker.get((lamin,lomin,lamax,lomax))
+    status="FALLBACK_ACTIVE" if snapshot.fallback_active else "HEALTHY" if snapshot.last_success else "OFFLINE"
+    if snapshot.cached and snapshot.error_category: status="DEGRADED"
+    return AircraftSnapshotRead(tracks=[item.model_dump(mode="json") for item in snapshot.tracks],active_provider=snapshot.active_provider,status=status,last_attempt=snapshot.last_attempt,last_success=snapshot.last_success,records_received=len(snapshot.tracks),latency_ms=snapshot.latency_ms,cached=snapshot.cached,error_category=snapshot.error_category)
 
 
 @router.get("/monitor/status", response_model=MonitorStatusRead)

@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import type { EventObservation } from '../core/contracts'
-import { getMonitorStatus, getSourceHealth, listMonitorObservations, listMonitorSources, refreshFirmsThermal, refreshNwsAlerts, refreshPowerOutages, refreshRoadTransport, refreshUsgsEarthquakes, type MonitorSource } from '../api'
+import { getAircraftSnapshot, getMonitorStatus, getSourceHealth, listMonitorObservations, listMonitorSources, refreshFirmsThermal, refreshNwsAlerts, refreshPowerOutages, refreshRoadTransport, refreshUsgsEarthquakes, type AircraftSnapshot, type MonitorSource } from '../api'
 import { filteredObservations, initialMonitorState, monitorReducer } from './store'
 import { GeoProviderManager, type GeoProviderStatus } from './geoProviders'
+import { TrackEngine, type MobilityTrack } from '../mobility/trackEngine'
 
 const MonitorContext = createContext<ReturnType<typeof useMonitorState> | null>(null)
 function useMonitorState() {
@@ -10,6 +11,9 @@ function useMonitorState() {
   const [refreshing, setRefreshing] = useState(false)
   const [sources, setSources] = useState<MonitorSource[]>([])
   const [refreshState, setRefreshState] = useState<'READY' | 'REFRESHING' | 'SUCCESS' | 'FAILED'>('READY')
+  const trackEngineRef = useRef(new TrackEngine())
+  const [aircraftTracks, setAircraftTracks] = useState<readonly MobilityTrack[]>([])
+  const [aircraftSource, setAircraftSource] = useState<AircraftSnapshot | null>(null)
   const geoProviderManagerRef = useRef<GeoProviderManager | null>(null)
   if (!geoProviderManagerRef.current) geoProviderManagerRef.current = new GeoProviderManager()
   const geoProviderManager = geoProviderManagerRef.current
@@ -29,11 +33,17 @@ function useMonitorState() {
     }
   }, [])
   useEffect(() => { void load().catch((error) => dispatch({ type: 'SET_HEALTH', configuredSources: 1, state: 'DEGRADED', error: error instanceof Error ? error.message : 'Monitor data unavailable' })) }, [load])
+  useEffect(() => {
+    let stopped = false; let timer: ReturnType<typeof setTimeout> | undefined
+    const poll = async () => { try { const snapshot = await getAircraftSnapshot(); if (!stopped) { setAircraftSource(snapshot); setAircraftTracks(trackEngineRef.current.ingest(snapshot.tracks)) } } catch { if (!stopped) setAircraftSource(current => current ? { ...current, status: 'DEGRADED' } : null) } finally { if (!stopped) timer = setTimeout(poll, 20_000) } }
+    void poll(); return () => { stopped = true; if (timer) clearTimeout(timer); trackEngineRef.current.clear() }
+  }, [])
   const refresh = useCallback(async () => { if (refreshing) return; setRefreshing(true); setRefreshState('REFRESHING'); const results = await Promise.allSettled([refreshUsgsEarthquakes(), refreshNwsAlerts(), refreshFirmsThermal(), refreshPowerOutages(), refreshRoadTransport()]); try { await load() } catch (error) { dispatch({ type: 'SET_HEALTH', configuredSources: 5, state: 'DEGRADED', systemState: 'DEGRADED', error: error instanceof Error ? error.message : 'Monitor refresh failed; cached observations remain available.' }) } setRefreshState(results.some(item => item.status === 'rejected') ? 'FAILED' : 'SUCCESS'); setRefreshing(false) }, [load, refreshing])
   const selectedObservation = useMemo<EventObservation | null>(() => state.observations.find((item) => item.id === state.selectedObservationId) ?? null, [state.observations, state.selectedObservationId])
   const visibleObservations = useMemo(() => filteredObservations(state), [state])
   useEffect(() => { if (state.selectedObservationId && !visibleObservations.some(item => item.id === state.selectedObservationId)) dispatch({ type: 'SELECT', id: null }) }, [state.selectedObservationId, visibleObservations])
-  return { state, dispatch, sources, visibleObservations, selectedObservation, refresh, refreshing, refreshState, geoProviderManager, geoProviderStatus }
+  const selectedTrack = aircraftTracks.find(track => track.id === state.selectedTrackId) ?? null
+  return { state, dispatch, sources, visibleObservations, selectedObservation, aircraftTracks, aircraftSource, selectedTrack, refresh, refreshing, refreshState, geoProviderManager, geoProviderStatus }
 }
 export function MonitorProvider({ children }: { children: ReactNode }) { return <MonitorContext.Provider value={useMonitorState()}>{children}</MonitorContext.Provider> }
 export function useMonitor() { const value = useContext(MonitorContext); if (!value) throw new Error('useMonitor must be used inside MonitorProvider'); return value }
