@@ -1,4 +1,5 @@
 import asyncio
+import httpx
 from datetime import datetime, timezone
 from app.adapters.aircraft import normalize_adsb, normalize_opensky
 from app.services.aircraft import AircraftBroker
@@ -30,4 +31,26 @@ def test_broker_deduplicates_inflight_and_uses_cache():
     async def run():
         _,two=await asyncio.gather(broker.get((1,2,3,4)),broker.get((1,2,3,4)))
         assert provider.calls==1 and two.cached
+    asyncio.run(run())
+
+def test_aircraft_failure_classes_are_operator_safe():
+    request=httpx.Request("GET","https://provider.invalid")
+    rate=httpx.Response(429,request=request)
+    server=httpx.Response(503,request=request)
+    assert AircraftBroker.error_category(httpx.ReadTimeout("late",request=request))=="TIMEOUT"
+    assert AircraftBroker.error_category(httpx.HTTPStatusError("secret response",request=request,response=rate))=="RATE_LIMIT"
+    assert AircraftBroker.error_category(httpx.HTTPStatusError("secret response",request=request,response=server))=="UPSTREAM_5XX"
+    assert AircraftBroker.error_category(ValueError("provider payload contents"))=="MALFORMED_PAYLOAD"
+
+def test_fallback_provenance_is_explicit_and_primary_failure_is_classified():
+    class Primary:
+        provider="OPEN_SKY"
+        async def fetch(self,bounds,client): raise httpx.ReadTimeout("late",request=httpx.Request("GET","https://primary.invalid"))
+    class Fallback:
+        provider="ADSB_LOL"
+        async def fetch(self,bounds,client): return [normalize_adsb({"hex":"abc123","lat":40,"lon":-75},NOW)]
+    async def run():
+        snapshot=await AircraftBroker(Primary(),Fallback(),ttl_seconds=0).get((1,2,3,4))
+        assert snapshot.fallback_active and snapshot.active_provider=="ADSB_LOL"
+        assert snapshot.tracks[0].provider=="ADSB_LOL"
     asyncio.run(run())

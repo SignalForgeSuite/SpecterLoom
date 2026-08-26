@@ -35,8 +35,21 @@ class AircraftBroker:
                 for provider,is_fallback in ((self.primary,False),(self.fallback,True)):
                     try:
                         tracks=await provider.fetch(bounds,client); snapshot=Snapshot(tracks,provider.provider,attempt,datetime.now(timezone.utc),round((time.monotonic()-started)*1000),None,False,is_fallback); self._cache[key]=(time.monotonic(),snapshot); return snapshot
-                    except Exception as exc: errors.append(f"{provider.provider}:{type(exc).__name__}")
+                    except Exception as exc: errors.append(f"{provider.provider}:{self.error_category(exc)}")
             if cached: return Snapshot(**{**cached[1].__dict__,"last_attempt":attempt,"error_category":";".join(errors),"cached":True})
             return Snapshot([],None,attempt,None,round((time.monotonic()-started)*1000),";".join(errors),False,False)
+
+    @staticmethod
+    def error_category(exc: Exception) -> str:
+        """Return stable operator-safe failure classes without leaking provider bodies."""
+        if isinstance(exc, httpx.TimeoutException): return "TIMEOUT"
+        if isinstance(exc, httpx.HTTPStatusError):
+            status = exc.response.status_code
+            if status == 429: return "RATE_LIMIT"
+            if 500 <= status < 600: return "UPSTREAM_5XX"
+            return f"UPSTREAM_{status}"
+        if isinstance(exc, (ValueError, TypeError)): return "MALFORMED_PAYLOAD"
+        if isinstance(exc, httpx.RequestError): return "NETWORK"
+        return "INTERNAL"
 
 broker=AircraftBroker()
