@@ -38,6 +38,18 @@ function useMonitorState() {
     const poll = async () => { try { const snapshot = await getAircraftSnapshot(); if (!stopped) { setAircraftSource(snapshot); setAircraftTracks(trackEngineRef.current.ingest(snapshot.tracks)) } } catch { if (!stopped) setAircraftSource(current => current ? { ...current, status: 'DEGRADED' } : null) } finally { if (!stopped) timer = setTimeout(poll, 20_000) } }
     void poll(); return () => { stopped = true; if (timer) clearTimeout(timer); trackEngineRef.current.clear() }
   }, [])
+  useEffect(() => {
+    let frame: number | undefined
+    const animate = () => {
+      if (!document.hidden && trackEngineRef.current.needsAnimation()) {
+        setAircraftTracks(trackEngineRef.current.update())
+        frame = requestAnimationFrame(animate)
+      } else frame = undefined
+    }
+    const resume = () => { if (!document.hidden && frame === undefined && trackEngineRef.current.needsAnimation()) frame = requestAnimationFrame(animate) }
+    resume(); document.addEventListener('visibilitychange', resume)
+    return () => { document.removeEventListener('visibilitychange', resume); if (frame !== undefined) cancelAnimationFrame(frame) }
+  }, [aircraftTracks])
   const refresh = useCallback(async () => { if (refreshing) return; setRefreshing(true); setRefreshState('REFRESHING'); const results = await Promise.allSettled([refreshUsgsEarthquakes(), refreshNwsAlerts(), refreshFirmsThermal(), refreshPowerOutages(), refreshRoadTransport()]); try { await load() } catch (error) { dispatch({ type: 'SET_HEALTH', configuredSources: 5, state: 'DEGRADED', systemState: 'DEGRADED', error: error instanceof Error ? error.message : 'Monitor refresh failed; cached observations remain available.' }) } setRefreshState(results.some(item => item.status === 'rejected') ? 'FAILED' : 'SUCCESS'); setRefreshing(false) }, [load, refreshing])
   const selectedObservation = useMemo<EventObservation | null>(() => state.observations.find((item) => item.id === state.selectedObservationId) ?? null, [state.observations, state.selectedObservationId])
   const visibleObservations = useMemo(() => filteredObservations(state), [state])
