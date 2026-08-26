@@ -3,7 +3,7 @@ import type { EventObservation } from '../core/contracts'
 import { getAircraftSnapshot, getMonitorStatus, getSourceHealth, listMonitorObservations, listMonitorSources, refreshFirmsThermal, refreshNwsAlerts, refreshPowerOutages, refreshRoadTransport, refreshUsgsEarthquakes, type AircraftSnapshot, type MonitorSource } from '../api'
 import { filteredObservations, initialMonitorState, monitorReducer } from './store'
 import { GeoProviderManager, type GeoProviderStatus } from './geoProviders'
-import { TrackEngine, type MobilityTrack } from '../mobility/trackEngine'
+import { TrackEngine, validMobilityFixes, type MobilityTrack } from '../mobility/trackEngine'
 
 const MonitorContext = createContext<ReturnType<typeof useMonitorState> | null>(null)
 function useMonitorState() {
@@ -14,6 +14,7 @@ function useMonitorState() {
   const trackEngineRef = useRef(new TrackEngine())
   const [aircraftTracks, setAircraftTracks] = useState<readonly MobilityTrack[]>([])
   const [aircraftSource, setAircraftSource] = useState<AircraftSnapshot | null>(null)
+  const startAircraftAnimationRef = useRef<() => void>(() => undefined)
   const geoProviderManagerRef = useRef<GeoProviderManager | null>(null)
   if (!geoProviderManagerRef.current) geoProviderManagerRef.current = new GeoProviderManager()
   const geoProviderManager = geoProviderManagerRef.current
@@ -35,7 +36,7 @@ function useMonitorState() {
   useEffect(() => { void load().catch((error) => dispatch({ type: 'SET_HEALTH', configuredSources: 1, state: 'DEGRADED', error: error instanceof Error ? error.message : 'Monitor data unavailable' })) }, [load])
   useEffect(() => {
     let stopped = false; let timer: ReturnType<typeof setTimeout> | undefined
-    const poll = async () => { try { const snapshot = await getAircraftSnapshot(); if (!stopped) { setAircraftSource(snapshot); setAircraftTracks(trackEngineRef.current.ingest(snapshot.tracks)) } } catch { if (!stopped) setAircraftSource(current => current ? { ...current, status: 'DEGRADED' } : null) } finally { if (!stopped) timer = setTimeout(poll, 20_000) } }
+    const poll = async () => { try { const snapshot = await getAircraftSnapshot(); if (!stopped) { const fixes = validMobilityFixes(snapshot?.tracks); setAircraftSource({ ...snapshot, tracks: fixes, records_received: fixes.length }); setAircraftTracks(trackEngineRef.current.ingest(fixes)); startAircraftAnimationRef.current() } } catch (error) { if (!stopped) { console.error('Aircraft source degraded; Monitor remains available', error); setAircraftSource(current => current ? { ...current, status: 'DEGRADED' } : null) } } finally { if (!stopped) timer = setTimeout(poll, 20_000) } }
     void poll(); return () => { stopped = true; if (timer) clearTimeout(timer); trackEngineRef.current.clear() }
   }, [])
   useEffect(() => {
@@ -47,9 +48,10 @@ function useMonitorState() {
       } else frame = undefined
     }
     const resume = () => { if (!document.hidden && frame === undefined && trackEngineRef.current.needsAnimation()) frame = requestAnimationFrame(animate) }
+    startAircraftAnimationRef.current = resume
     resume(); document.addEventListener('visibilitychange', resume)
-    return () => { document.removeEventListener('visibilitychange', resume); if (frame !== undefined) cancelAnimationFrame(frame) }
-  }, [aircraftTracks])
+    return () => { startAircraftAnimationRef.current = () => undefined; document.removeEventListener('visibilitychange', resume); if (frame !== undefined) cancelAnimationFrame(frame) }
+  }, [])
   const refresh = useCallback(async () => { if (refreshing) return; setRefreshing(true); setRefreshState('REFRESHING'); const results = await Promise.allSettled([refreshUsgsEarthquakes(), refreshNwsAlerts(), refreshFirmsThermal(), refreshPowerOutages(), refreshRoadTransport()]); try { await load() } catch (error) { dispatch({ type: 'SET_HEALTH', configuredSources: 5, state: 'DEGRADED', systemState: 'DEGRADED', error: error instanceof Error ? error.message : 'Monitor refresh failed; cached observations remain available.' }) } setRefreshState(results.some(item => item.status === 'rejected') ? 'FAILED' : 'SUCCESS'); setRefreshing(false) }, [load, refreshing])
   const selectedObservation = useMemo<EventObservation | null>(() => state.observations.find((item) => item.id === state.selectedObservationId) ?? null, [state.observations, state.selectedObservationId])
   const visibleObservations = useMemo(() => filteredObservations(state), [state])

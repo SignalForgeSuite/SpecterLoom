@@ -14,6 +14,27 @@ const validTime = (value: string) => Number.isFinite(Date.parse(value))
 /** Provider-neutral, source-stable identity. Provider changes must not fork a physical track. */
 export const canonicalTrackId = (fix: MobilityFix) => `${fix.entity_type.toLowerCase()}:${fix.external_id.trim().toLowerCase()}`
 
+const finiteOptional = (value: unknown) => value === null || (typeof value === 'number' && Number.isFinite(value))
+/** Validate provider data at the browser trust boundary. Invalid records are dropped independently. */
+export function isMobilityFix(value: unknown): value is MobilityFix {
+  if (!value || typeof value !== 'object') return false
+  const fix = value as Record<string, unknown>
+  return fix.entity_type === 'AIRCRAFT'
+    && typeof fix.external_id === 'string' && fix.external_id.trim().length > 0
+    && typeof fix.source_id === 'string' && fix.source_id.length > 0
+    && typeof fix.source_record_id === 'string' && fix.source_record_id.length > 0
+    && typeof fix.provider === 'string' && fix.provider.length > 0
+    && typeof fix.source_timestamp === 'string' && validTime(fix.source_timestamp)
+    && typeof fix.received_at === 'string' && validTime(fix.received_at)
+    && typeof fix.latitude === 'number' && Number.isFinite(fix.latitude) && Math.abs(fix.latitude) <= 90
+    && typeof fix.longitude === 'number' && Number.isFinite(fix.longitude) && Math.abs(fix.longitude) <= 180
+    && finiteOptional(fix.altitude) && finiteOptional(fix.heading) && finiteOptional(fix.ground_speed)
+}
+
+export function validMobilityFixes(values: unknown): MobilityFix[] {
+  return Array.isArray(values) ? values.filter(isMobilityFix) : []
+}
+
 export class TrackEngine {
   private tracks = new Map<string, MobilityTrack>()
   readonly options: TrackEngineOptions
@@ -21,7 +42,7 @@ export class TrackEngine {
 
   ingest(fixes: readonly MobilityFix[], now = Date.now()): readonly MobilityTrack[] {
     for (const input of fixes) {
-      if (!input.external_id.trim() || !validTime(input.source_timestamp) || !validTime(input.received_at)) continue
+      if (!isMobilityFix(input)) continue
       if (![input.latitude, input.longitude].every(Number.isFinite) || Math.abs(input.latitude) > 90 || Math.abs(input.longitude) > 180) continue
       const fix = { ...input, external_id: input.external_id.trim().toLowerCase(), heading: normalizeHeading(input.heading) }
       const id = canonicalTrackId(fix); const current = this.tracks.get(id)
