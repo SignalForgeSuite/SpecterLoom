@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import type { EventObservation } from '../core/contracts'
 import { getMonitorStatus, getSourceHealth, listMonitorObservations, listMonitorSources, refreshFirmsThermal, refreshNwsAlerts, refreshPowerOutages, refreshRoadTransport, refreshUsgsEarthquakes, type MonitorSource } from '../api'
 import { filteredObservations, initialMonitorState, monitorReducer } from './store'
+import { GeoProviderManager, type GeoProviderStatus } from './geoProviders'
 
 const MonitorContext = createContext<ReturnType<typeof useMonitorState> | null>(null)
 function useMonitorState() {
@@ -9,6 +10,11 @@ function useMonitorState() {
   const [refreshing, setRefreshing] = useState(false)
   const [sources, setSources] = useState<MonitorSource[]>([])
   const [refreshState, setRefreshState] = useState<'READY' | 'REFRESHING' | 'SUCCESS' | 'FAILED'>('READY')
+  const geoProviderManagerRef = useRef<GeoProviderManager | null>(null)
+  if (!geoProviderManagerRef.current) geoProviderManagerRef.current = new GeoProviderManager()
+  const geoProviderManager = geoProviderManagerRef.current
+  const [geoProviderStatus, setGeoProviderStatus] = useState<GeoProviderStatus>(() => geoProviderManager.getStatus())
+  useEffect(() => geoProviderManager.subscribe(setGeoProviderStatus), [geoProviderManager])
   const initializedLayers = useRef(false)
   const load = useCallback(async () => {
     const sources = await listMonitorSources(); setSources(sources); const [observations, health, status] = await Promise.all([listMonitorObservations(), Promise.all(sources.map(source => getSourceHealth(source.id))), getMonitorStatus()])
@@ -27,7 +33,7 @@ function useMonitorState() {
   const selectedObservation = useMemo<EventObservation | null>(() => state.observations.find((item) => item.id === state.selectedObservationId) ?? null, [state.observations, state.selectedObservationId])
   const visibleObservations = useMemo(() => filteredObservations(state), [state])
   useEffect(() => { if (state.selectedObservationId && !visibleObservations.some(item => item.id === state.selectedObservationId)) dispatch({ type: 'SELECT', id: null }) }, [state.selectedObservationId, visibleObservations])
-  return { state, dispatch, sources, visibleObservations, selectedObservation, refresh, refreshing, refreshState }
+  return { state, dispatch, sources, visibleObservations, selectedObservation, refresh, refreshing, refreshState, geoProviderManager, geoProviderStatus }
 }
 export function MonitorProvider({ children }: { children: ReactNode }) { return <MonitorContext.Provider value={useMonitorState()}>{children}</MonitorContext.Provider> }
 export function useMonitor() { const value = useContext(MonitorContext); if (!value) throw new Error('useMonitor must be used inside MonitorProvider'); return value }
