@@ -4,6 +4,7 @@ import { getAircraftSnapshot, getMonitorStatus, getSourceHealth, listMonitorObse
 import { filteredObservations, initialMonitorState, monitorReducer } from './store'
 import { GeoProviderManager, type GeoProviderStatus } from './geoProviders'
 import { TrackEngine, validMobilityFixes, type MobilityTrack } from '../mobility/trackEngine'
+import { runTimedRefreshes, type RefreshDiagnostics } from './refreshDiagnostics'
 
 const MonitorContext = createContext<ReturnType<typeof useMonitorState> | null>(null)
 function useMonitorState() {
@@ -11,6 +12,7 @@ function useMonitorState() {
   const [refreshing, setRefreshing] = useState(false)
   const [sources, setSources] = useState<MonitorSource[]>([])
   const [refreshState, setRefreshState] = useState<'READY' | 'REFRESHING' | 'SUCCESS' | 'FAILED'>('READY')
+  const [refreshDiagnostics, setRefreshDiagnostics] = useState<RefreshDiagnostics | null>(null)
   const trackEngineRef = useRef(new TrackEngine())
   const [aircraftTracks, setAircraftTracks] = useState<readonly MobilityTrack[]>([])
   const [aircraftSource, setAircraftSource] = useState<AircraftSnapshot | null>(null)
@@ -52,12 +54,12 @@ function useMonitorState() {
     resume(); document.addEventListener('visibilitychange', resume)
     return () => { startAircraftAnimationRef.current = () => undefined; document.removeEventListener('visibilitychange', resume); if (frame !== undefined) cancelAnimationFrame(frame) }
   }, [])
-  const refresh = useCallback(async () => { if (refreshing) return; setRefreshing(true); setRefreshState('REFRESHING'); const results = await Promise.allSettled([refreshUsgsEarthquakes(), refreshNwsAlerts(), refreshFirmsThermal(), refreshPowerOutages(), refreshRoadTransport()]); try { await load() } catch (error) { dispatch({ type: 'SET_HEALTH', configuredSources: 5, state: 'DEGRADED', systemState: 'DEGRADED', error: error instanceof Error ? error.message : 'Monitor refresh failed; cached observations remain available.' }) } setRefreshState(results.some(item => item.status === 'rejected') ? 'FAILED' : 'SUCCESS'); setRefreshing(false) }, [load, refreshing])
+  const refresh = useCallback(async () => { if (refreshing) return; setRefreshing(true); setRefreshState('REFRESHING'); const { results, diagnostics } = await runTimedRefreshes([['USGS', refreshUsgsEarthquakes], ['NWS', refreshNwsAlerts], ['FIRMS', refreshFirmsThermal], ['POWER', refreshPowerOutages], ['ROADS', refreshRoadTransport]]); setRefreshDiagnostics(diagnostics); console.info('Monitor source refresh timing', Object.fromEntries([...diagnostics.sources.map(item => [item.source, `${(item.durationMs / 1000).toFixed(2)}s (${item.status})`]), ['TOTAL', `${(diagnostics.totalMs / 1000).toFixed(2)}s`]])); try { await load() } catch (error) { dispatch({ type: 'SET_HEALTH', configuredSources: 5, state: 'DEGRADED', systemState: 'DEGRADED', error: error instanceof Error ? error.message : 'Monitor refresh failed; cached observations remain available.' }) } setRefreshState(results.some(item => item.status === 'rejected') ? 'FAILED' : 'SUCCESS'); setRefreshing(false) }, [load, refreshing])
   const selectedObservation = useMemo<EventObservation | null>(() => state.observations.find((item) => item.id === state.selectedObservationId) ?? null, [state.observations, state.selectedObservationId])
   const visibleObservations = useMemo(() => filteredObservations(state), [state])
   useEffect(() => { if (state.selectedObservationId && !visibleObservations.some(item => item.id === state.selectedObservationId)) dispatch({ type: 'SELECT', id: null }) }, [state.selectedObservationId, visibleObservations])
   const selectedTrack = aircraftTracks.find(track => track.id === state.selectedTrackId) ?? null
-  return { state, dispatch, sources, visibleObservations, selectedObservation, aircraftTracks, aircraftSource, selectedTrack, refresh, refreshing, refreshState, geoProviderManager, geoProviderStatus }
+  return { state, dispatch, sources, visibleObservations, selectedObservation, aircraftTracks, aircraftSource, selectedTrack, refresh, refreshing, refreshState, refreshDiagnostics, geoProviderManager, geoProviderStatus }
 }
 export function MonitorProvider({ children }: { children: ReactNode }) { return <MonitorContext.Provider value={useMonitorState()}>{children}</MonitorContext.Provider> }
 export function useMonitor() { const value = useContext(MonitorContext); if (!value) throw new Error('useMonitor must be used inside MonitorProvider'); return value }

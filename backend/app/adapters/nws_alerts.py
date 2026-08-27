@@ -18,6 +18,8 @@ from ..models import FeedHealthState, FreshnessState, VerificationState
 NWS_ALERTS_URL = "https://api.weather.gov/alerts/active"
 MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 MAX_TEXT = 100_000
+RETRY_BACKOFF_SECONDS = (0.1, 0.25)
+TOTAL_TIMEOUT_SECONDS = 25.0
 
 
 def _text(value: Any, maximum: int = MAX_TEXT) -> str | None:
@@ -83,7 +85,7 @@ class NWSAlertsAdapter(SourceAdapter):
             raise RuntimeError("NWS endpoint safety policy rejected the URL")
         owns_client = self._client is None
         client = self._client or httpx.AsyncClient(
-            timeout=httpx.Timeout(20.0, connect=5.0), follow_redirects=False,
+            timeout=httpx.Timeout(connect=5.0, read=15.0, write=5.0, pool=5.0), follow_redirects=False,
             headers={"User-Agent": "SpecterLoom/0.3 (weather-alert monitor; contact: support@kreativeconsultinglabs.com)"},
         )
         try:
@@ -109,12 +111,13 @@ class NWSAlertsAdapter(SourceAdapter):
     async def _request_payload(self) -> dict[str, Any]:
         for attempt in range(3):
             try:
-                return await self._request_payload_once()
-            except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError) as exc:
+                async with asyncio.timeout(TOTAL_TIMEOUT_SECONDS):
+                    return await self._request_payload_once()
+            except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as exc:
                 retryable = not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code == 429 or exc.response.status_code >= 500
                 if not retryable or attempt == 2:
                     raise
-                await asyncio.sleep(0.05 * (2**attempt))
+                await asyncio.sleep(RETRY_BACKOFF_SECONDS[attempt])
         raise AssertionError("bounded NWS retry loop exhausted")
 
     async def fetch(self, **query: Any) -> Iterable[Any]:

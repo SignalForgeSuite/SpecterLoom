@@ -14,10 +14,11 @@ from sqlalchemy.exc import OperationalError
 
 
 class SourceErrorCategory(StrEnum):
-    UPSTREAM_TIMEOUT = "UPSTREAM_TIMEOUT"
+    NETWORK = "NETWORK"
+    TIMEOUT = "TIMEOUT"
     UPSTREAM_4XX = "UPSTREAM_4XX"
     UPSTREAM_5XX = "UPSTREAM_5XX"
-    RATE_LIMITED = "RATE_LIMITED"
+    RATE_LIMIT = "RATE_LIMIT"
     AUTH_FAILURE = "AUTH_FAILURE"
     PAYLOAD_INVALID = "PAYLOAD_INVALID"
     PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
@@ -42,12 +43,16 @@ def classify_source_error(source_id: str, error: Exception) -> SourceError:
     category = SourceErrorCategory.PAYLOAD_INVALID
     retryable = False
     message = str(error).replace("\n", " ").strip() or error.__class__.__name__
-    if isinstance(error, (httpx.TimeoutException, httpx.NetworkError)):
-        category, retryable = SourceErrorCategory.UPSTREAM_TIMEOUT, True
+    if isinstance(error, httpx.TimeoutException):
+        category, retryable = SourceErrorCategory.TIMEOUT, True
+    elif isinstance(error, httpx.TransportError):
+        # RemoteProtocolError ("server disconnected without sending a
+        # response") is a transport failure, not evidence of a bad payload.
+        category, retryable = SourceErrorCategory.NETWORK, True
     elif isinstance(error, httpx.HTTPStatusError):
         status = error.response.status_code
         if status == 429:
-            category, retryable = SourceErrorCategory.RATE_LIMITED, True
+            category, retryable = SourceErrorCategory.RATE_LIMIT, True
         elif status in {401, 403}:
             category = SourceErrorCategory.AUTH_FAILURE
         elif status >= 500:

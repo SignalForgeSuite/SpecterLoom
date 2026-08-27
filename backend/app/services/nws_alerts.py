@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..adapters.nws_alerts import NWSAlertsAdapter
 from ..database import serialized_write
-from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, utc_now
+from ..models import CacheState, EventObservation, FeedHealth, FeedHealthState, FreshnessState, utc_now
 from .usgs_earthquakes import _write_observation
 from ..source_errors import classify_source_error
 
@@ -28,6 +28,7 @@ def record_failure(session: Session, error: Exception) -> FeedHealth:
         health.last_error = classify_source_error(health.source_id, error).display()
         for record in session.scalars(select(EventObservation).where(EventObservation.source_id == health.source_id)):
             record.cache_state = CacheState.AVAILABLE
+            record.freshness_state = FreshnessState.OFFLINE_CACHE
         session.commit(); session.refresh(health)
         return health
 
