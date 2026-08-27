@@ -1,5 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 const { RenderGovernor } = require('../.test-build/monitor/renderGovernor.js')
 const { allocateOverlays, horizonVisible, levelOfDetail } = require('../.test-build/monitor/overlayAllocation.js')
 
@@ -17,6 +19,31 @@ test('discrete changes render once while holds render continuously and stop on r
 test('hidden tabs cancel work and resume with one frame', () => {
   const frames = scheduler(); const governor = new RenderGovernor(frames); let renders = 0; governor.subscribe(() => { renders += 1 })
   governor.requestFrame('source-update'); governor.setHidden(true); frames.flush(); assert.equal(renders, 0); governor.setHidden(false); frames.flush(); assert.equal(renders, 1)
+})
+
+test('effect cleanup resets the governor for a StrictMode setup-cleanup-setup cycle', () => {
+  const frames = scheduler(); const governor = new RenderGovernor(frames); let staleRenders = 0; let resumedRenders = 0
+  governor.subscribe(() => { staleRenders += 1 }); governor.requestFrame('source-update'); governor.setHidden(true); governor.acquireRenderHold('camera')
+  governor.reset()
+  assert.equal(frames.size, 0); assert.equal(governor.continuous, false); assert.equal(governor.isHidden, false)
+  governor.subscribe(() => { resumedRenders += 1 }); const release = governor.acquireRenderHold('camera'); governor.requestFrame('selection'); frames.flush()
+  assert.equal(staleRenders, 0); assert.equal(resumedRenders, 1); assert.equal(frames.size, 1)
+  release(); frames.flush(); assert.equal(resumedRenders, 2); assert.equal(frames.size, 0)
+})
+
+test('permanent disposal remains terminal after reusable cleanup', () => {
+  const governor = new RenderGovernor(scheduler()); governor.reset(); governor.dispose()
+  assert.throws(() => governor.requestFrame('selection'), /RenderGovernor has been disposed/)
+  assert.throws(() => governor.subscribe(() => {}), /RenderGovernor has been disposed/)
+  assert.throws(() => governor.acquireRenderHold('camera'), /RenderGovernor has been disposed/)
+})
+
+test('MonitorMap effect cleanup resets rather than terminally disposing its governor', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/monitor/MonitorMap.tsx'), 'utf8')
+  const visibilityEffect = source.match(/useEffect\(\(\) => \{ const visibility[\s\S]*?\}, \[governor\]\)/)?.[0]
+  assert.ok(visibilityEffect, 'MonitorMap visibility effect must remain identifiable')
+  assert.match(visibilityEffect, /governor\.reset\(\)/)
+  assert.doesNotMatch(visibilityEffect, /governor\.dispose\(\)/)
 })
 
 test('overlay allocation enforces budgets, viewport and priority without starving selection', () => {

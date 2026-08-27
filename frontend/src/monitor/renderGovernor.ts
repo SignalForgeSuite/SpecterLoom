@@ -56,10 +56,20 @@ export class RenderGovernor {
   get continuous() { return this.holds.size > 0 }
   get isHidden() { return this.hidden }
 
-  dispose() {
-    this.disposed = true
+  reset() {
+    this.assertActive()
     if (this.frame !== null) this.scheduler.cancel(this.frame)
-    this.frame = null; this.holds.clear(); this.listeners.clear(); this.reasons.clear()
+    this.frame = null
+    this.holds.clear()
+    this.listeners.clear()
+    this.reasons.clear()
+    this.hidden = false
+  }
+
+  dispose() {
+    if (this.disposed) return
+    this.reset()
+    this.disposed = true
   }
 
   private schedule() {
