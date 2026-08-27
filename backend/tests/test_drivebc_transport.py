@@ -67,3 +67,18 @@ def test_fetch_accepts_only_open511_events_envelope():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             rows=list(await DriveBCOpen511Adapter(client).fetch()); assert len(rows)==1
     asyncio.run(run())
+
+def test_upstream_500_retries_are_bounded(monkeypatch):
+    import httpx
+    attempts=0
+    async def no_wait(_delay): pass
+    monkeypatch.setattr("app.adapters.drivebc_open511.asyncio.sleep", no_wait)
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(500,request=request,json={"error":"provider failure"})
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            with pytest.raises(httpx.HTTPStatusError): await DriveBCOpen511Adapter(client).fetch()
+    asyncio.run(run())
+    assert attempts==3

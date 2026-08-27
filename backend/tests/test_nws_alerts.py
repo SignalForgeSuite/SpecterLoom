@@ -9,6 +9,7 @@ from app.database import Base, build_engine
 from app.models import CacheState, EventObservation, FeedHealthState, FreshnessState
 from app.services.nws_alerts import refresh_nws
 from app.services.usgs_earthquakes import list_observations
+from app.source_errors import SourceErrorCategory, classify_source_error
 
 
 def feature(*, geometry=True, expires=None):
@@ -56,6 +57,43 @@ def test_duplicate_upsert_expiration_and_failure_preserve_cache(database_path):
         with Session() as session:
             with pytest.raises(httpx.HTTPStatusError): await refresh_nws(session, NWSAlertsAdapter(client=bad))
             record = session.scalar(select(EventObservation)); assert record is not None and record.cache_state == CacheState.AVAILABLE
+            assert record.freshness_state == FreshnessState.OFFLINE_CACHE
             assert session.get(__import__('app.models', fromlist=['FeedHealth']).FeedHealth, 'nws-alerts').status == FeedHealthState.DEGRADED
         await bad.aclose()
     asyncio.run(run())
+
+
+def test_disconnect_is_network_not_payload_invalid_and_retries(monkeypatch):
+    attempts = 0
+    async def no_wait(_delay): pass
+    monkeypatch.setattr("app.adapters.nws_alerts.asyncio.sleep", no_wait)
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3: raise httpx.RemoteProtocolError("Server disconnected without sending a response.", request=request)
+        return httpx.Response(200, json={"type":"FeatureCollection", "features":[]}, headers={"content-type":"application/geo+json"})
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            assert list(await NWSAlertsAdapter(client=http).fetch()) == []
+    asyncio.run(run())
+    assert attempts == 3
+    error = classify_source_error("nws-alerts", httpx.RemoteProtocolError("Server disconnected without sending a response."))
+    assert error.category == SourceErrorCategory.NETWORK
+
+
+def test_nws_5xx_retries_bounded_and_malformed_json_is_payload_invalid(monkeypatch):
+    attempts = 0
+    async def no_wait(_delay): pass
+    monkeypatch.setattr("app.adapters.nws_alerts.asyncio.sleep", no_wait)
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(503, request=request, json={"error":"down"}, headers={"content-type":"application/json"})
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            with pytest.raises(httpx.HTTPStatusError): await NWSAlertsAdapter(client=http).fetch()
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, text="{", headers={"content-type":"application/json"}))) as http:
+            with pytest.raises(ValueError) as caught: await NWSAlertsAdapter(client=http).fetch()
+            assert classify_source_error("nws-alerts", caught.value).category == SourceErrorCategory.PAYLOAD_INVALID
+    asyncio.run(run())
+    assert attempts == 3

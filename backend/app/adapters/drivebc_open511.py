@@ -20,6 +20,8 @@ from ..models import FeedHealthState, FreshnessState, VerificationState
 DRIVEBC_OPEN511_URL = "https://api.open511.gov.bc.ca/events"
 MAX_RESPONSE_BYTES = 12 * 1024 * 1024
 MAX_RECORDS = 10_000
+RETRY_BACKOFF_SECONDS = (0.1, 0.25)
+TOTAL_TIMEOUT_SECONDS = 35.0
 
 
 def _text(value: Any, maximum: int = 512) -> str | None:
@@ -71,7 +73,7 @@ class DriveBCOpen511Adapter(SourceAdapter):
 
     async def _fetch_once(self) -> Iterable[Any]:
         owns = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5), follow_redirects=False, headers={"User-Agent":"SpecterLoom/0.5 transport-disruption monitor"})
+        client = self._client or httpx.AsyncClient(timeout=httpx.Timeout(connect=5, read=25, write=5, pool=5), follow_redirects=False, headers={"User-Agent":"SpecterLoom/0.5 transport-disruption monitor"})
         try:
             async with client.stream("GET", DRIVEBC_OPEN511_URL, params={"status":"ACTIVE", "limit":MAX_RECORDS}, headers={"Accept":"application/json"}) as response:
                 if response.is_redirect: raise RuntimeError("DriveBC returned an unexpected redirect")
@@ -91,12 +93,13 @@ class DriveBCOpen511Adapter(SourceAdapter):
         if query: raise ValueError("DriveBC source scope cannot be changed")
         for attempt in range(3):
             try:
-                return await self._fetch_once()
-            except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError) as exc:
+                async with asyncio.timeout(TOTAL_TIMEOUT_SECONDS):
+                    return await self._fetch_once()
+            except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as exc:
                 retryable = not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code == 429 or exc.response.status_code >= 500
                 if not retryable or attempt == 2:
                     raise
-                await asyncio.sleep(0.05 * (2**attempt))
+                await asyncio.sleep(RETRY_BACKOFF_SECONDS[attempt])
         raise AssertionError("bounded DriveBC retry loop exhausted")
 
     async def health_check(self) -> FeedHealthSnapshot:
