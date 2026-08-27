@@ -133,3 +133,44 @@ test('road events use independent shared and transport filters and hide cleared 
   assert.deepEqual(filteredObservations({ ...state, filters: { ...state.filters, transportStatus: 'CLEARED', transportEventType: 'CONSTRUCTION', roadRegion: 'Interior' } }, Date.parse('2026-08-24T12:00:00Z')).map(item => item.id), ['road-cleared'])
   assert.equal(cleared.geometry, null)
 })
+
+test('zero-visible diagnosis identifies time exclusion and availability bounds', () => {
+  const { observationVisibilityDiagnosis } = require('../.test-build/monitor/store.js')
+  const cached = { id: 'cached', observed_at: '2026-08-20T12:00:00Z', retrieved_at: '2026-08-20T12:01:00Z', event_type: 'EARTHQUAKE', source_id: 'usgs-earthquake', freshness_state: 'STALE', verification_state: 'SOURCE_REPORTED', cache_state: 'AVAILABLE', properties: { magnitude: 4 } }
+  const state = { ...initialMonitorState, observations: [cached], enabledLayers: new Set(['earthquakes']) }
+  const diagnosis = observationVisibilityDiagnosis(state, Date.parse('2026-08-24T12:00:00Z'))
+  assert.equal(diagnosis.cause, 'TIME_RANGE')
+  assert.equal(diagnosis.totalAvailable, 1)
+  assert.equal(diagnosis.visible, 0)
+  assert.equal(diagnosis.newestAvailableAt, '2026-08-20T12:00:00.000Z')
+})
+
+test('show available cache changes only shared time range and preserves cache truth', () => {
+  const cached = { id: 'cached', freshness_state: 'STALE', cache_state: 'AVAILABLE' }
+  const state = { ...initialMonitorState, observations: [cached], filters: { ...initialMonitorState.filters, source: 'usgs-earthquake', verification: 'SOURCE_REPORTED', freshness: 'STALE' } }
+  const recovered = monitorReducer(state, { type: 'SET_FILTER', key: 'timeRange', value: 'ALL' })
+  assert.equal(recovered.filters.timeRange, 'ALL')
+  assert.equal(recovered.filters.source, 'usgs-earthquake')
+  assert.equal(recovered.filters.verification, 'SOURCE_REPORTED')
+  assert.equal(recovered.filters.freshness, 'STALE')
+  assert.equal(recovered.observations[0].freshness_state, 'STALE')
+  assert.equal(recovered.observations[0].cache_state, 'AVAILABLE')
+})
+
+test('empty diagnosis does not mislabel another filter as time range', () => {
+  const { observationVisibilityDiagnosis } = require('../.test-build/monitor/store.js')
+  const recent = { id: 'recent', observed_at: '2026-08-24T11:30:00Z', retrieved_at: '2026-08-24T11:31:00Z', event_type: 'EARTHQUAKE', source_id: 'usgs-earthquake', freshness_state: 'LIVE', verification_state: 'SOURCE_REPORTED', cache_state: 'CURRENT', properties: { magnitude: 4 } }
+  const base = { ...initialMonitorState, observations: [recent], enabledLayers: new Set(['earthquakes']) }
+  assert.equal(observationVisibilityDiagnosis(initialMonitorState, Date.parse('2026-08-24T12:00:00Z')).cause, 'NO_DATA')
+  assert.equal(observationVisibilityDiagnosis(base, Date.parse('2026-08-24T12:00:00Z')).cause, null)
+  assert.equal(observationVisibilityDiagnosis({ ...base, filters: { ...base.filters, source: 'nws-alerts' } }, Date.parse('2026-08-24T12:00:00Z')).cause, 'SOURCE')
+})
+
+test('map and timeline recovery consume the same canonical visible set', () => {
+  const { filteredObservations } = require('../.test-build/monitor/store.js')
+  const cached = { id: 'cached', observed_at: '2026-08-20T12:00:00Z', retrieved_at: '2026-08-20T12:01:00Z', event_type: 'EARTHQUAKE', source_id: 'usgs-earthquake', freshness_state: 'STALE', verification_state: 'SOURCE_REPORTED', cache_state: 'AVAILABLE', properties: { magnitude: 4 } }
+  const state = { ...initialMonitorState, observations: [cached], enabledLayers: new Set(['earthquakes']) }
+  const recovered = monitorReducer(state, { type: 'SET_FILTER', key: 'timeRange', value: 'ALL' })
+  const sharedVisible = filteredObservations(recovered, Date.parse('2026-08-24T12:00:00Z'))
+  assert.deepEqual(sharedVisible.map(item => item.id), ['cached'])
+})
