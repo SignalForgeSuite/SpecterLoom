@@ -293,7 +293,7 @@ export function MonitorMap() {
   const governorRef = useRef<RenderGovernor | null>(null)
   if (!governorRef.current) governorRef.current = new RenderGovernor()
   const governor = governorRef.current
-  useEffect(() => { const visibility = () => governor.setHidden(document.hidden); document.addEventListener('visibilitychange', visibility); visibility(); return () => { document.removeEventListener('visibilitychange', visibility); governor.dispose() } }, [governor])
+  useEffect(() => { const visibility = () => governor.setHidden(document.hidden); document.addEventListener('visibilitychange', visibility); visibility(); return () => { document.removeEventListener('visibilitychange', visibility); governor.reset() } }, [governor])
   useEffect(() => governor.requestFrame('source-update'), [governor, visible])
   useEffect(() => governor.requestFrame('selection'), [governor, state.selectedObservationId])
   useEffect(() => governor.requestFrame('layer-toggle'), [governor, state.projection])
