@@ -73,3 +73,6 @@ button,input,select,textarea{font-family:inherit}.glass-panel,.glass-card{border
 .timeline-body ol.virtual-timeline li{position:absolute;top:0;left:12px;right:12px;box-sizing:border-box;padding:2px 0}
 .timeline-body ol.virtual-timeline li button{height:64px;overflow:hidden}
 .geo-marker.firms-cluster{display:grid;place-items:center;border-color:#fdba74;background:rgba(194,65,12,.92);color:#fff7ed;font-size:11px;font-weight:800;box-shadow:0 0 0 3px rgba(251,146,60,.2),0 0 16px rgba(249,115,22,.55)}
+.map-empty-overlay:has(button){pointer-events:auto;min-width:min(390px,80%)}
+.map-empty-overlay button,.filter-warning button{padding:7px 10px;border:1px solid rgba(103,232,249,.35);border-radius:6px;background:rgba(8,145,178,.2);color:#cffafe;font-weight:700;letter-spacing:.06em;cursor:pointer}
+.map-empty-overlay button{display:grid;gap:3px;margin:4px auto 0}.map-empty-overlay button small{color:#8fb2bd;font-size:10px}.filter-warning{display:grid!important;gap:6px;color:#fbbf24!important}

@@ -108,6 +108,41 @@ export function filteredObservations(state: MonitorState, now = Date.now()): Eve
   })
 }
 
+export type EmptyObservationCause = 'NO_DATA' | 'TIME_RANGE' | 'SOURCE' | 'FRESHNESS' | 'VERIFICATION' | 'ACTIVE_LAYERS' | 'OTHER_FILTERS'
+export interface ObservationVisibilityDiagnosis {
+  cause: EmptyObservationCause | null
+  totalAvailable: number
+  visible: number
+  timeRange: MonitorTimeRange
+  newestAvailableAt: string | null
+  oldestAvailableAt: string | null
+}
+
+const observationLayers = new Set(['earthquakes', 'weather', 'wildfires', 'power', 'roads'])
+
+/** Diagnoses an empty view by changing one filter dimension at a time. */
+export function observationVisibilityDiagnosis(state: MonitorState, now = Date.now()): ObservationVisibilityDiagnosis {
+  const visible = filteredObservations(state, now).length
+  const timestamps = state.observations.map(item => Date.parse(item.observed_at)).filter(Number.isFinite)
+  const base = {
+    totalAvailable: state.observations.length,
+    visible,
+    timeRange: state.filters.timeRange,
+    newestAvailableAt: timestamps.length ? new Date(Math.max(...timestamps)).toISOString() : null,
+    oldestAvailableAt: timestamps.length ? new Date(Math.min(...timestamps)).toISOString() : null,
+  }
+  if (state.observations.length === 0) return { ...base, cause: 'NO_DATA' }
+  if (visible > 0) return { ...base, cause: null }
+  const withFilter = (filters: Partial<MonitorFilters>) => filteredObservations({ ...state, filters: { ...state.filters, ...filters } }, now).length > 0
+  if (state.filters.timeRange !== 'ALL' && withFilter({ timeRange: 'ALL' })) return { ...base, cause: 'TIME_RANGE' }
+  if (state.filters.source !== 'ALL' && withFilter({ source: 'ALL' })) return { ...base, cause: 'SOURCE' }
+  if (state.filters.freshness !== 'ALL' && withFilter({ freshness: 'ALL' })) return { ...base, cause: 'FRESHNESS' }
+  if (state.filters.verification !== 'ALL' && withFilter({ verification: 'ALL' })) return { ...base, cause: 'VERIFICATION' }
+  const allLayers = new Set([...state.enabledLayers, ...observationLayers])
+  if (filteredObservations({ ...state, enabledLayers: allLayers }, now).length > 0) return { ...base, cause: 'ACTIVE_LAYERS' }
+  return { ...base, cause: 'OTHER_FILTERS' }
+}
+
 export function sortedObservations(observations: EventObservation[]): EventObservation[] {
   return [...observations].sort((a, b) => Date.parse(b.observed_at || b.retrieved_at) - Date.parse(a.observed_at || a.retrieved_at))
 }
