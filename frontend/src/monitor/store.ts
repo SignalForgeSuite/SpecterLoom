@@ -56,7 +56,7 @@ export const initialMonitorState: MonitorState = {
 
 export function monitorReducer(state: MonitorState, action: MonitorAction): MonitorState {
   if (action.type === 'SET_FILTER') return { ...state, filters: { ...state.filters, [action.key]: action.value } as MonitorFilters }
-  if (action.type === 'SELECT') return { ...state, selectedObservationId: action.id }
+  if (action.type === 'SELECT') return { ...state, selectedObservationId: action.id, selectedTrackId: null }
   if (action.type === 'SELECT_TRACK') return { ...state, selectedTrackId: action.id, selectedObservationId: null }
   if (action.type === 'TRACK') return { ...state, trackedTrackId: action.id, selectedTrackId: action.id ?? state.selectedTrackId }
   if (action.type === 'SET_PROJECTION') return { ...state, projection: action.projection }
