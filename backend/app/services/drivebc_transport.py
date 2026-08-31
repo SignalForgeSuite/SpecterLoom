@@ -34,5 +34,6 @@ async def refresh_transport(session: Session,adapter: DriveBCOpen511Adapter|None
                 if record.source_record_id not in incoming_ids and record.status in {"ACTIVE","UPDATED","UNKNOWN"}: record.status="CLEARED"; record.last_observed=utc_now(); record.freshness_state=FreshnessState.RECENT
             now=utc_now(); health=_health(session); health.status=FeedHealthState.HEALTHY; health.last_attempt_at=now; health.last_success_at=now; health.consecutive_failures=0; health.last_error=None
             for record in session.scalars(select(EventObservation).where(EventObservation.source_id==health.source_id)): record.cached_at=now; record.last_successful_refresh=now; record.source_health_at_cache=FeedHealthState.HEALTHY; record.cache_state=CacheState.CURRENT
-            session.commit(); session.refresh(health); return created,updated,health
-    except Exception as exc: session.rollback(); record_failure(session,exc); raise
+            session.commit(); session.refresh(health); health.refresh_retry_count=getattr(source,"last_retry_count",0); return created,updated,health
+    except Exception as exc:
+        session.rollback(); health=record_failure(session,exc); health.refresh_retry_count=getattr(source,"last_retry_count",0); raise

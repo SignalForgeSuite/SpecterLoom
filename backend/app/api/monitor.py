@@ -2,10 +2,12 @@
 
 import json
 from datetime import datetime
+from time import perf_counter
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..adapters.usgs_earthquake import USGSEarthquakeAdapter, USGS_FEED_URL
@@ -25,6 +27,7 @@ from ..services.firms_thermal import refresh_firms
 from ..services.hydro_quebec_outages import refresh_outages
 from ..services.drivebc_transport import refresh_transport
 from ..services.aircraft import broker as aircraft_broker
+from ..source_errors import classify_source_error
 
 router = APIRouter(tags=["monitor"], dependencies=[Depends(current_user)])
 
@@ -72,9 +75,14 @@ def _source(metadata: Any, feed_url: str) -> SourceRead:
 
 
 def _health_read(record: FeedHealth | None, source_id: str, session: Session) -> HealthRead:
-    count = len([item for item in list_observations(session) if item.source_id == source_id])
+    count = _source_count(session, source_id)
     values = {column: getattr(record, column) for column in ("source_id", "status", "last_attempt_at", "last_success_at", "last_failure_at", "consecutive_failures", "last_error")} if record else {"source_id":source_id, "status":FeedHealthState.UNKNOWN}
     return HealthRead(**values, fetched_record_count=count, cache_status=CacheState.AVAILABLE if count and (not record or record.status != FeedHealthState.HEALTHY) else CacheState.CURRENT if count else CacheState.EMPTY, geographic_coverage=SOURCES[source_id][0].geography)
+
+
+def _source_count(session: Session, source_id: str) -> int:
+    """Count one feed without materializing and decoding the monitor dataset."""
+    return session.scalar(select(func.count()).select_from(EventObservation).where(EventObservation.source_id == source_id)) or 0
 
 
 def _json(value: str | None, fallback: Any) -> Any:
@@ -141,44 +149,48 @@ def monitor_status(session: Session = Depends(get_db), _user: User = Depends(cur
 async def refresh(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> dict[str, Any]:
     try: created, updated, health = await refresh_usgs(session)
     except Exception as exc:
-        cached = len(list_observations(session))
+        cached = _source_count(session, "usgs-earthquake")
         raise HTTPException(503, {"message": "USGS feed refresh failed; cached observations remain available.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
-    return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
+    return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": _source_count(session, health.source_id)}
 
 
 @router.post("/sources/nws-alerts/refresh")
 async def refresh_weather(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> dict[str, Any]:
+    started = perf_counter()
     try: created, updated, health = await refresh_nws(session)
     except Exception as exc:
-        cached = len([item for item in list_observations(session) if item.source_id == "nws-alerts"])
-        raise HTTPException(503, {"message": "NWS refresh failed; cached alerts remain available.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
-    return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
+        cached = _source_count(session, "nws-alerts")
+        failure = classify_source_error("nws-alerts", exc)
+        raise HTTPException(503, {"message": "NWS refresh failed; cached alerts remain available.", "cached_observations": cached, "cause": failure.display(), "duration_ms": round((perf_counter()-started)*1000, 2), "retry_count": getattr(exc, "retry_count", 0)}) from exc
+    return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": _source_count(session, health.source_id), "duration_ms": round((perf_counter()-started)*1000, 2), "retry_count": getattr(health, "refresh_retry_count", 0)}
 
 
 @router.post("/sources/nasa-firms/refresh")
 async def refresh_thermal(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> dict[str, Any]:
     try: created, updated, health = await refresh_firms(session)
     except Exception as exc:
-        cached = len([item for item in list_observations(session) if item.source_id == "nasa-firms"])
+        cached = _source_count(session, "nasa-firms")
         raise HTTPException(503, {"message": "FIRMS refresh unavailable; cached detections remain available.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
-    return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
+    return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": _source_count(session, health.source_id)}
 
 
 @router.post("/sources/hydro-quebec-outages/refresh")
 async def refresh_power_outages(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> dict[str, Any]:
     try: created, updated, health = await refresh_outages(session)
     except Exception as exc:
-        cached = len([item for item in list_observations(session) if item.source_id == "hydro-quebec-outages"])
+        cached = _source_count(session, "hydro-quebec-outages")
         raise HTTPException(503, {"message": "Hydro-Québec refresh failed; cached outage history remains available and is not live.", "cached_observations": cached, "cause": str(exc)[:200]}) from exc
-    return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": len(list_observations(session))}
+    return {"source_id": health.source_id, "health": health.status.value, "created": created, "updated": updated, "observations": _source_count(session, health.source_id)}
 
 @router.post("/sources/drivebc-open511/refresh")
 async def refresh_road_transport(session: Session = Depends(get_db), _user: User = Depends(current_user)) -> dict[str, Any]:
+    started = perf_counter()
     try: created, updated, health = await refresh_transport(session)
     except Exception as exc:
-        cached = len([item for item in list_observations(session) if item.source_id == "drivebc-open511"])
-        raise HTTPException(503, {"message":"DriveBC refresh failed; cached road events remain available.", "cached_observations":cached, "cause":str(exc)[:200]}) from exc
-    return {"source_id":health.source_id, "health":health.status.value, "created":created, "updated":updated, "observations":len(list_observations(session))}
+        cached = _source_count(session, "drivebc-open511")
+        failure = classify_source_error("drivebc-open511", exc)
+        raise HTTPException(503, {"message":"DriveBC refresh failed; cached road events remain available.", "cached_observations":cached, "cause":failure.display(), "duration_ms":round((perf_counter()-started)*1000,2), "retry_count":getattr(exc,"retry_count",0)}) from exc
+    return {"source_id":health.source_id, "health":health.status.value, "created":created, "updated":updated, "observations":_source_count(session,health.source_id), "duration_ms":round((perf_counter()-started)*1000,2), "retry_count":getattr(health,"refresh_retry_count",0)}
 
 
 @router.post("/monitor/observations/{observation_id}/handoff", response_model=ObservationHandoffRead)

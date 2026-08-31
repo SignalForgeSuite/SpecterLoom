@@ -61,6 +61,9 @@ async def refresh_nws(session: Session, adapter: NWSAlertsAdapter | None = None)
                 record.cached_at = now; record.last_successful_refresh = now
                 record.source_health_at_cache = FeedHealthState.HEALTHY; record.cache_state = CacheState.CURRENT
             session.commit(); session.refresh(health)
+            health.refresh_retry_count = getattr(source, "last_retry_count", 0)
             return created, updated, health
     except Exception as exc:
-        session.rollback(); record_failure(session, exc); raise
+        session.rollback(); health = record_failure(session, exc)
+        health.refresh_retry_count = getattr(source, "last_retry_count", 0)
+        raise
