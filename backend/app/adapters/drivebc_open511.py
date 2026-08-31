@@ -69,7 +69,9 @@ class DriveBCOpen511Adapter(SourceAdapter):
         supports_live=True, supports_offline_cache=True, poll_interval=timedelta(minutes=5),
         rate_limit="No published numeric limit; SpecterLoom polls no faster than every 5 minutes.")
 
-    def __init__(self, client: httpx.AsyncClient | None = None) -> None: self._client = client
+    def __init__(self, client: httpx.AsyncClient | None = None) -> None:
+        self._client = client
+        self.last_retry_count = 0
 
     async def _fetch_once(self) -> Iterable[Any]:
         owns = self._client is None
@@ -91,6 +93,7 @@ class DriveBCOpen511Adapter(SourceAdapter):
 
     async def fetch(self, **query: Any) -> Iterable[Any]:
         if query: raise ValueError("DriveBC source scope cannot be changed")
+        self.last_retry_count = 0
         for attempt in range(3):
             try:
                 async with asyncio.timeout(TOTAL_TIMEOUT_SECONDS):
@@ -98,7 +101,9 @@ class DriveBCOpen511Adapter(SourceAdapter):
             except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as exc:
                 retryable = not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code == 429 or exc.response.status_code >= 500
                 if not retryable or attempt == 2:
+                    setattr(exc, "retry_count", self.last_retry_count)
                     raise
+                self.last_retry_count += 1
                 await asyncio.sleep(RETRY_BACKOFF_SECONDS[attempt])
         raise AssertionError("bounded DriveBC retry loop exhausted")
 
