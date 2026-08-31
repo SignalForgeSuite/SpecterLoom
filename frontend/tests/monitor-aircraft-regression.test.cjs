@@ -21,7 +21,7 @@ test('aircraft polling owns one sequential timer and isolates failures', () => {
   assert.match(polling, /catch \(error\)/)
 })
 
-test('selection routing uses canonical membership, never punctuation', () => {
-  assert.match(map, /aircraftIds\.has\(id\)/)
+test('selection routing uses explicit item metadata, never punctuation', () => {
+  assert.match(map, /selectionTarget\(item\)/)
   assert.doesNotMatch(map, /id\.includes\(['"]:/)
 })
