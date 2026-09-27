@@ -1,4 +1,5 @@
-export const API_BASE_URL = 'http://127.0.0.1:8000'
+const runtimeConfig = globalThis as typeof globalThis & { __SPECTERLOOM_API_BASE_URL__?: string }
+export const API_BASE_URL = runtimeConfig.__SPECTERLOOM_API_BASE_URL__ ?? 'http://127.0.0.1:8000'
 let accessToken: string | null = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem('specterloom.session')
 export function setAccessToken(token: string | null) { accessToken = token; if (typeof sessionStorage !== 'undefined') { if (token) sessionStorage.setItem('specterloom.session', token); else sessionStorage.removeItem('specterloom.session') } }
 const authHeaders = (): Record<string, string> => accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
