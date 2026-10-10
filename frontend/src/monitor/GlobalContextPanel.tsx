@@ -40,17 +40,31 @@ export function GlobalContextPanel() {
       <span>GLOBAL CONTEXT</span>
       <h2 id="global-context-title">Country Intelligence</h2>
     </div>
-    <form className="country-query" onSubmit={event => { event.preventDefault(); void load() }}>
-      <label className="country-query-input">COUNTRY CODE
-        <input value={countryCode} maxLength={3} onChange={event => setCountryCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} aria-label="Country code" placeholder="e.g. US" autoComplete="off" spellCheck={false} />
-      </label>
-      <button className="country-query-button" type="submit" disabled={loading || countryCode.length < 2} aria-busy={loading}>{loading ? 'LOADING COUNTRY DATA…' : 'LOAD COUNTRY DATA →'}</button>
-      <span className="country-query-help">Enter a 2- or 3-letter code. World Bank statistical data, not live event intelligence.</span>
-    </form>
-    <div className="country-presets" aria-label="Quick country selection"><span>QUICK SELECT</span>
-      {([['US', 'United States'], ['UA', 'Ukraine'], ['JP', 'Japan'], ['DE', 'Germany'], ['BR', 'Brazil']] as const).map(([code, label]) => (
-        <button type="button" key={code} aria-pressed={countryCode === code} onClick={() => { setCountryCode(code); setError(null) }}>{label}</button>
-      ))}
+    <div className="country-command" aria-label="Country intelligence lookup">
+      <div className="country-command-intro">
+        <div className="country-command-emblem" aria-hidden="true">◎</div>
+        <div>
+          <span className="country-command-eyebrow">COUNTRY INTELLIGENCE / DISCOVERY</span>
+          <h3>Where should we investigate?</h3>
+          <p>Select a country to unlock its economic indicators, historical trends, and intelligence brief.</p>
+        </div>
+      </div>
+      <form className="country-query country-command-form" onSubmit={event => { event.preventDefault(); void load() }}>
+        <label className="country-query-input">COUNTRY / ISO CODE
+          <input value={countryCode} maxLength={3} onChange={event => setCountryCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} aria-label="Country code" placeholder="US" autoComplete="off" spellCheck={false} />
+        </label>
+        <button className="country-query-button country-command-launch" type="submit" disabled={loading || countryCode.length < 2} aria-busy={loading}>
+          <span aria-hidden="true">{loading ? '◌' : '↗'}</span>
+          <span>{loading ? 'RETRIEVING INTELLIGENCE…' : 'EXPLORE COUNTRY'}</span>
+        </button>
+      </form>
+      <div className="country-presets" aria-label="Suggested countries">
+        <span>SUGGESTED DESTINATIONS</span>
+        {([['US', 'United States'], ['UA', 'Ukraine'], ['JP', 'Japan'], ['DE', 'Germany'], ['BR', 'Brazil']] as const).map(([code, label]) => (
+          <button type="button" key={code} aria-pressed={countryCode === code} onClick={() => { setCountryCode(code); setError(null) }}><strong>{label}</strong><small>{code}</small></button>
+        ))}
+      </div>
+      <div className="country-command-footer"><span>WORLD BANK OPEN DATA</span><span>HISTORICAL STATISTICS · NOT LIVE EVENTS</span></div>
     </div>
     {error && <p className="feed-error country-error" role="alert"><strong>COUNTRY DATA UNAVAILABLE</strong><span>{error} You can retry or select another country.</span></p>}
     {context && <div style={{ marginTop: 14 }}>
