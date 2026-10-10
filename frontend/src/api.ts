@@ -4,7 +4,7 @@ const configuredApiBaseUrl = runtimeConfig.__SPECTERLOOM_API_BASE_URL__ ?? 'http
 // Preserve local desktop development and explicit non-loopback API endpoints.
 const hostedBrowser = typeof window !== 'undefined' && window.location.protocol === 'https:' &&
   !['localhost', '127.0.0.1'].includes(window.location.hostname)
-const loopbackApi = /^https?:\\/\\/(?:127\\.0\\.0\\.1|localhost)(?::\\d+)?\\/?$/.test(configuredApiBaseUrl)
+const loopbackApi = ['http://127.0.0.1', 'http://localhost', 'https://127.0.0.1', 'https://localhost'].some(origin => configuredApiBaseUrl === origin || configuredApiBaseUrl.startsWith(`${origin}:`))
 export const API_BASE_URL = hostedBrowser && loopbackApi ? '/api' : configuredApiBaseUrl
 let accessToken: string | null = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem('specterloom.session')
 export function setAccessToken(token: string | null) { accessToken = token; if (typeof sessionStorage !== 'undefined') { if (token) sessionStorage.setItem('specterloom.session', token); else sessionStorage.removeItem('specterloom.session') } }
