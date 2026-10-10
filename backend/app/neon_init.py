@@ -20,9 +20,11 @@ def ensure_neon_ready():
         with engine.begin() as connection:
             connection.execute(text("SELECT pg_advisory_xact_lock(74638192)"))
             Base.metadata.create_all(bind=connection)
-            username = os.getenv("SPECTERLOOM_BOOTSTRAP_USERNAME", "").strip().lower()
+            username = os.getenv("SPECTERLOOM_BOOTSTRAP_USERNAME", "NeonShadow").strip().lower()
             password = os.getenv("SPECTERLOOM_BOOTSTRAP_PASSWORD", "")
-            if username and password and len(password) >= 12:
+            if password and len(password) < 12:
+                raise ValueError('Bootstrap password must contain at least 12 characters')
+            if username and password:
                 existing = connection.execute(select(User.id).where(User.username == username)).first()
                 if existing is None:
                     connection.execute(User.__table__.insert().values(
