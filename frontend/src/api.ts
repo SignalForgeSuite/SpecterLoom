@@ -101,6 +101,9 @@ export async function listMonitorObservations(): Promise<import('./core/contract
 export async function getSourceHealth(id = 'usgs-earthquake'): Promise<FeedHealth> { return get(`/sources/${encodeURIComponent(id)}/health`) }
 export async function getMonitorStatus(): Promise<MonitorStatus> { return get('/monitor/status') }
 export async function getCountryContext(countryCode: string): Promise<CountryContext> { return get(`/context/country/${encodeURIComponent(countryCode.trim())}`) }
+export interface CountryTrend { country_code: string; country_name: string; metric_key: string; indicator: string; unit: string; points: Array<{year: number; value: number}>; source: string; source_url: string; retrieved_at: string; truth_semantics: string }
+export async function getCountryTrend(countryCode: string, metricKey: string): Promise<CountryTrend> { return get(`/context/country/${encodeURIComponent(countryCode.trim())}/trend/${encodeURIComponent(metricKey)}`) }
+
 export async function getAircraftSnapshot(bounds = { lamin: 24, lomin: -125, lamax: 50, lomax: -66 }): Promise<AircraftSnapshot> { const query = new URLSearchParams(Object.entries(bounds).map(([key, value]) => [key, String(value)])); return get(`/monitor/mobility/aircraft?${query}`) }
 export async function refreshUsgsEarthquakes(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/usgs-earthquake/refresh', {}) }
 export async function refreshNwsAlerts(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/nws-alerts/refresh', {}) }
