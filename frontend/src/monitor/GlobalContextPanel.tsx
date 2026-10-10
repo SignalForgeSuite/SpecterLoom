@@ -39,15 +39,19 @@ export function GlobalContextPanel() {
       <span>GLOBAL CONTEXT</span>
       <h2 id="global-context-title">Country Intelligence</h2>
     </div>
-    <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }}>
-      <label style={{ display: 'grid', gap: 4 }}>
-        <small>COUNTRY CODE</small>
-        <input value={countryCode} maxLength={3} onChange={event => setCountryCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} aria-label="Country code" style={{ width: 110 }} />
+    <form className="country-query" onSubmit={event => { event.preventDefault(); void load() }}>
+      <label className="country-query-input">COUNTRY CODE
+        <input value={countryCode} maxLength={3} onChange={event => setCountryCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} aria-label="Country code" placeholder="e.g. US" autoComplete="off" spellCheck={false} />
       </label>
-      <button type="button" onClick={() => void load()} disabled={loading || countryCode.length < 2}>{loading ? 'LOADING…' : 'LOAD CONTEXT'}</button>
-      <small>World Bank Open Data · statistical context, not live observation.</small>
+      <button className="country-query-button" type="submit" disabled={loading || countryCode.length < 2} aria-busy={loading}>{loading ? 'LOADING COUNTRY DATA…' : 'LOAD COUNTRY DATA →'}</button>
+      <span className="country-query-help">Enter a 2- or 3-letter code. World Bank statistical data, not live event intelligence.</span>
+    </form>
+    <div className="country-presets" aria-label="Quick country selection"><span>QUICK SELECT</span>
+      {([['US', 'United States'], ['UA', 'Ukraine'], ['JP', 'Japan'], ['DE', 'Germany'], ['BR', 'Brazil']] as const).map(([code, label]) => (
+        <button type="button" key={code} aria-pressed={countryCode === code} onClick={() => { setCountryCode(code); setError(null) }}>{label}</button>
+      ))}
     </div>
-    {error && <p className="feed-error" role="alert">{error}</p>}
+    {error && <p className="feed-error country-error" role="alert"><strong>COUNTRY DATA UNAVAILABLE</strong><span>{error} You can retry or select another country.</span></p>}
     {context && <div style={{ marginTop: 14 }}>
       <div className="truth-chips"><b>{context.truth_semantics}</b><b>{context.freshness.replaceAll('_', ' ')}</b></div>
       <h3 style={{ margin: '10px 0 6px' }}>{context.country_name} · {context.country_code}</h3>

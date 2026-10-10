@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from datetime import datetime, timezone
 from typing import Any
 
@@ -67,36 +69,44 @@ async def get_country_context(country_code: str) -> dict[str, Any]:
     metrics: dict[str, dict[str, Any]] = {}
     country_name = code
 
-    timeout = httpx.Timeout(10.0, connect=5.0)
+    # Independent indicators are fetched concurrently, not serially. One timeout
+    # must never throw away already available, source-backed observations.
+    timeout = httpx.Timeout(9.0, connect=4.0)
     try:
         async with httpx.AsyncClient(timeout=timeout, headers={"User-Agent": "SpecterLoom/0.2"}) as client:
-            for key, (indicator, unit) in INDICATORS.items():
-                result = await _fetch_indicator(client, code, indicator)
-                if result is None:
-                    metrics[key] = {
-                        "indicator": indicator,
-                        "value": None,
-                        "unit": unit,
-                        "observation_year": None,
-                        "freshness": "UNKNOWN",
-                    }
-                    continue
-                row_country, year, value = result
-                country_name = row_country or country_name
-                metrics[key] = {
-                    "indicator": indicator,
-                    "value": value,
-                    "unit": unit,
-                    "observation_year": year,
-                    "freshness": _freshness(year, retrieved_at.year),
-                }
-    except httpx.HTTPStatusError as exc:
-        status = exc.response.status_code
-        if status == 404:
-            raise WorldBankContextError("World Bank country or indicator data was not found.") from exc
-        raise WorldBankContextError(f"World Bank request failed with HTTP {status}.") from exc
+            entries = list(INDICATORS.items())
+            results = await asyncio.gather(
+                *(_fetch_indicator(client, code, indicator) for _, (indicator, _) in entries),
+                return_exceptions=True,
+            )
     except httpx.HTTPError as exc:
         raise WorldBankContextError("World Bank is currently unavailable.") from exc
+
+    failed_indicators = 0
+    for (key, (indicator, unit)), result in zip(entries, results):
+        if isinstance(result, BaseException):
+            failed_indicators += 1
+            result = None
+        if result is None:
+            metrics[key] = {
+                "indicator": indicator,
+                "value": None,
+                "unit": unit,
+                "observation_year": None,
+                "freshness": "UNKNOWN",
+            }
+            continue
+        row_country, year, value = result
+        country_name = row_country or country_name
+        metrics[key] = {
+            "indicator": indicator,
+            "value": value,
+            "unit": unit,
+            "observation_year": year,
+            "freshness": _freshness(year, retrieved_at.year),
+        }
+    if failed_indicators == len(entries):
+        raise WorldBankContextError("World Bank indicator requests did not respond. Please retry.")
 
     if not any(metric["value"] is not None for metric in metrics.values()):
         raise WorldBankContextError("No World Bank context metrics were available for that country code.")
@@ -118,6 +128,7 @@ async def get_country_context(country_code: str) -> dict[str, Any]:
             "api_version": "v2",
             "authentication": "none",
             "method": "latest non-null observation per indicator",
+            "unavailable_indicators": failed_indicators,
         },
         "metrics": metrics,
     }
