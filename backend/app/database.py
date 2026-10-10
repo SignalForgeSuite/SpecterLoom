@@ -80,6 +80,9 @@ def execute_serialized_write(session: Session, operation, *, attempts: int = 3, 
 
 
 def get_db() -> Generator[Session, None, None]:
+    if engine.dialect.name == 'postgresql':
+        from .neon_init import ensure_neon_ready
+        ensure_neon_ready()
     session = SessionLocal()
     try:
         yield session
