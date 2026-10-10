@@ -10,6 +10,8 @@ export interface MonitorSource { id: string; name: string; source_type: string; 
 export interface FeedHealth { source_id: string; status: import('./core/contracts').FeedHealthState; last_attempt_at: string | null; last_success_at: string | null; last_failure_at: string | null; consecutive_failures: number; last_error: string | null; fetched_record_count: number; cache_status: import('./core/contracts').CacheState; geographic_coverage: string | null }
 export interface MonitorStatus { system_state: import('./core/contracts').SystemState; configured_sources: number; healthy: number; degraded: number; offline: number; cached_observations: number; cache_state: import('./core/contracts').CacheState; last_success_at: string | null }
 export interface AircraftSnapshot { tracks: import('./mobility/trackEngine').MobilityFix[]; primary_provider: 'OPEN_SKY'; fallback_provider: 'ADSB_LOL'; active_provider: 'OPEN_SKY' | 'ADSB_LOL' | null; status: 'HEALTHY' | 'FALLBACK_ACTIVE' | 'DEGRADED' | 'OFFLINE'; last_attempt: string; last_success: string | null; records_received: number; latency_ms: number | null; cached: boolean; error_category: string | null }
+export interface GlobalContextMetric { indicator: string; value: number | null; unit: string; observation_year: number | null; freshness: 'RECENT_STATISTICAL' | 'AGING_STATISTICAL' | 'STALE_STATISTICAL' | 'UNKNOWN' }
+export interface CountryContext { country_code: string; country_name: string; source: string; source_url: string; retrieved_at: string; latest_observation_year: number | null; freshness: GlobalContextMetric['freshness']; truth_semantics: string; provenance: { provider: string; api_version: string; authentication: string; method: string }; metrics: Record<string, GlobalContextMetric> }
 
 export type TransformStatus = 'READY' | 'RUNNING' | 'SUCCESS' | 'ERROR'
 
@@ -92,6 +94,7 @@ export async function listMonitorSources(): Promise<MonitorSource[]> { return ge
 export async function listMonitorObservations(): Promise<import('./core/contracts').EventObservation[]> { return get('/monitor/observations') }
 export async function getSourceHealth(id = 'usgs-earthquake'): Promise<FeedHealth> { return get(`/sources/${encodeURIComponent(id)}/health`) }
 export async function getMonitorStatus(): Promise<MonitorStatus> { return get('/monitor/status') }
+export async function getCountryContext(countryCode: string): Promise<CountryContext> { return get(`/context/country/${encodeURIComponent(countryCode.trim())}`) }
 export async function getAircraftSnapshot(bounds = { lamin: 24, lomin: -125, lamax: 50, lomax: -66 }): Promise<AircraftSnapshot> { const query = new URLSearchParams(Object.entries(bounds).map(([key, value]) => [key, String(value)])); return get(`/monitor/mobility/aircraft?${query}`) }
 export async function refreshUsgsEarthquakes(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/usgs-earthquake/refresh', {}) }
 export async function refreshNwsAlerts(): Promise<{ source_id: string; health: string; created: number; updated: number; observations: number }> { return post('/sources/nws-alerts/refresh', {}) }
