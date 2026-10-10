@@ -61,6 +61,12 @@ def create_app(*, initialize_database: bool = True) -> FastAPI:
     application.include_router(geocode.router)
     application.include_router(global_context.router)
     application.include_router(monitor.router)
+    # Vercel Services currently forwards the /api prefix to the backend service.
+    # Register the same API surface under /api while preserving local desktop routes.
+    for api_router in (health.router, auth.router, investigations.router, images.router, contacts.router,
+                       manual_entities.router, dns.router, rdap.router, ct.router, geocode.router,
+                       global_context.router, monitor.router):
+        application.include_router(api_router, prefix="/api")
     return application
 
 
