@@ -4,7 +4,11 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', 'VITE_')
-  const apiBaseUrl = env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+  const runtime = globalThis as typeof globalThis & {
+    process?: { env?: Record<string, string | undefined> }
+  }
+  const runtimeEnv = runtime.process?.env ?? {}
+  const apiBaseUrl = env.VITE_API_BASE_URL ?? runtimeEnv.VITE_API_BASE_URL ?? (runtimeEnv.VERCEL ? '/api' : 'http://127.0.0.1:8000')
 
   return {
     plugins: [
