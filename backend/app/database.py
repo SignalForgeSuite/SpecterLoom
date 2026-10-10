@@ -3,6 +3,7 @@
 from collections.abc import Generator
 from contextlib import contextmanager
 import threading
+import os
 import time
 
 from sqlalchemy import create_engine, event
@@ -18,6 +19,14 @@ class Base(DeclarativeBase):
 
 
 def build_engine(database_path=None) -> Engine:
+    hosted_url = os.getenv("STORAGE_URL") or os.getenv("DATABASE_URL")
+    if database_path is None and hosted_url:
+        if hosted_url.startswith("postgres://"):
+            hosted_url = "postgresql://" + hosted_url[len("postgres://"):]
+        if not hosted_url.startswith(("postgresql://", "postgresql+psycopg://")):
+            raise ValueError("Hosted database must use a PostgreSQL URL")
+        hosted_url = hosted_url.replace("postgresql://", "postgresql+psycopg://", 1)
+        return create_engine(hosted_url, pool_pre_ping=True, pool_recycle=300)
     path = database_path or settings.database_path
     path.parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(
