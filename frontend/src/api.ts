@@ -1,5 +1,11 @@
 const runtimeConfig = globalThis as typeof globalThis & { __SPECTERLOOM_API_BASE_URL__?: string }
-export const API_BASE_URL = runtimeConfig.__SPECTERLOOM_API_BASE_URL__ ?? 'http://127.0.0.1:8000'
+const configuredApiBaseUrl = runtimeConfig.__SPECTERLOOM_API_BASE_URL__ ?? 'http://127.0.0.1:8000'
+// A Vercel-hosted browser must never call the operator's localhost.
+// Preserve local desktop development and explicit non-loopback API endpoints.
+const hostedBrowser = typeof window !== 'undefined' && window.location.protocol === 'https:' &&
+  !['localhost', '127.0.0.1'].includes(window.location.hostname)
+const loopbackApi = ['http://127.0.0.1', 'http://localhost', 'https://127.0.0.1', 'https://localhost'].some(origin => configuredApiBaseUrl === origin || configuredApiBaseUrl.startsWith(`${origin}:`))
+export const API_BASE_URL = hostedBrowser && loopbackApi ? '/api' : configuredApiBaseUrl
 let accessToken: string | null = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem('specterloom.session')
 export function setAccessToken(token: string | null) { accessToken = token; if (typeof sessionStorage !== 'undefined') { if (token) sessionStorage.setItem('specterloom.session', token); else sessionStorage.removeItem('specterloom.session') } }
 const authHeaders = (): Record<string, string> => accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
