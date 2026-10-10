@@ -1,0 +1,63 @@
+import { useState } from 'react'
+import { getCountryContext, type CountryContext, type GlobalContextMetric } from '../api'
+
+const LABELS: Record<string, string> = {
+  population: 'Population',
+  gdp_usd: 'GDP',
+  gdp_per_capita_usd: 'GDP per capita',
+  gdp_growth_percent: 'GDP growth',
+  urban_population_percent: 'Urban population',
+  internet_users_percent: 'Internet users',
+  life_expectancy_years: 'Life expectancy',
+  unemployment_percent: 'Unemployment',
+}
+
+function formatMetric(metric: GlobalContextMetric) {
+  if (metric.value === null) return 'UNKNOWN'
+  if (metric.unit === 'people') return Math.round(metric.value).toLocaleString()
+  if (metric.unit === 'current USD') return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(metric.value)
+  if (metric.unit === 'percent') return `${metric.value.toFixed(1)}%`
+  if (metric.unit === 'years') return `${metric.value.toFixed(1)} years`
+  return metric.value.toLocaleString()
+}
+
+export function GlobalContextPanel() {
+  const [countryCode, setCountryCode] = useState('US')
+  const [context, setContext] = useState<CountryContext | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = async () => {
+    setLoading(true); setError(null)
+    try { setContext(await getCountryContext(countryCode)) }
+    catch (err) { setContext(null); setError(err instanceof Error ? err.message : 'Global context unavailable') }
+    finally { setLoading(false) }
+  }
+
+  return <section className="monitor-panel" aria-labelledby="global-context-title" style={{ marginTop: 12, padding: 16 }}>
+    <div className="monitor-panel-title">
+      <span>GLOBAL CONTEXT</span>
+      <h2 id="global-context-title">Country Intelligence</h2>
+    </div>
+    <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }}>
+      <label style={{ display: 'grid', gap: 4 }}>
+        <small>COUNTRY CODE</small>
+        <input value={countryCode} maxLength={3} onChange={event => setCountryCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} aria-label="Country code" style={{ width: 110 }} />
+      </label>
+      <button type="button" onClick={() => void load()} disabled={loading || countryCode.length < 2}>{loading ? 'LOADING…' : 'LOAD CONTEXT'}</button>
+      <small>World Bank Open Data · statistical context, not live observation.</small>
+    </div>
+    {error && <p className="feed-error" role="alert">{error}</p>}
+    {context && <div style={{ marginTop: 14 }}>
+      <div className="truth-chips"><b>{context.truth_semantics}</b><b>{context.freshness.replaceAll('_', ' ')}</b></div>
+      <h3 style={{ margin: '10px 0 6px' }}>{context.country_name} · {context.country_code}</h3>
+      <dl className="inspector-facts">
+        {Object.entries(context.metrics).map(([key, metric]) => <div key={key}><dt>{LABELS[key] ?? key.replaceAll('_', ' ').toUpperCase()}</dt><dd>{formatMetric(metric)} · {metric.observation_year ?? 'YEAR UNKNOWN'} · {metric.freshness.replaceAll('_', ' ')}</dd></div>)}
+        <div><dt>SOURCE</dt><dd>{context.source}</dd></div>
+        <div><dt>RETRIEVED</dt><dd>{new Date(context.retrieved_at).toLocaleString()}</dd></div>
+        <div><dt>METHOD</dt><dd>{context.provenance.method}</dd></div>
+      </dl>
+      <a className="source-reference" href={context.source_url} target="_blank" rel="noopener noreferrer">OPEN WORLD BANK SOURCE ↗</a>
+    </div>}
+  </section>
+}
