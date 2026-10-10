@@ -1,5 +1,6 @@
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react'
 import type { AuthUser } from '../api'
+import type { ModuleId } from '../core/contracts'
 import { MonitorProvider, useMonitor } from './MonitorContext'
 import { MonitorMap } from './MonitorMap'
 import { HealthStrip, LayerFilters, MonitorInspector, TimelinePanel } from './MonitorPanels'
@@ -19,14 +20,38 @@ function MonitorQuickRefresh() {
     <button type="button" className="feed-refresh" onClick={() => void refresh()} disabled={refreshing}>{refreshing ? 'REFRESHING…' : '↻ REFRESH FEEDS'}</button>
   </div>
 }
-function MonitorContent({ user, onOpenInvestigation }: { user: AuthUser; onOpenInvestigation: (id: number) => void }) {
+function WorkspaceIntroduction({ eyebrow, title, description, onOpenModule }: { eyebrow: string; title: string; description: string; onOpenModule: (module: ModuleId) => void }) {
+  return <header className="focused-workspace-heading">
+    <div><small>{eyebrow}</small><h1>{title}</h1><p>{description}</p></div>
+    <button type="button" onClick={() => onOpenModule('monitor')}>← RETURN TO MONITOR</button>
+  </header>
+}
+function MonitorContent({ user, onOpenInvestigation, onOpenModule, view }: { user: AuthUser; onOpenInvestigation: (id: number) => void; onOpenModule: (module: ModuleId) => void; view: 'monitor' | 'timeline' | 'global-context' }) {
   const [handoff, setHandoff] = useState<EventObservation | null>(null)
-  return <main className="monitor-workspace">
-    <HealthStrip userName={user.display_name} role={user.role} />
-    <MonitorQuickRefresh />
-    <div className="monitor-layout"><LayerFilters /><MonitorMap /><MonitorInspector onHandoff={(request) => { if (request.action === 'ADD_TO_CASE') setHandoff(request.observation) }} /><TimelinePanel /></div>
-    <GlobalContextPanel />
+  return <main className={`monitor-workspace ${view !== 'monitor' ? 'focused-workspace' : ''}`}>
+    {view === 'monitor' ? <>
+      <HealthStrip userName={user.display_name} role={user.role} />
+      <MonitorQuickRefresh />
+      <nav className="monitor-workspace-shortcuts" aria-label="Related workspaces">
+        <button type="button" onClick={() => onOpenModule('timeline')}>EVENT TIMELINE ↗</button>
+        <button type="button" onClick={() => onOpenModule('global-context')}>COUNTRY INTELLIGENCE ↗</button>
+      </nav>
+      <div className="monitor-layout"><LayerFilters /><MonitorMap /><MonitorInspector onHandoff={(request) => { if (request.action === 'ADD_TO_CASE') setHandoff(request.observation) }} /><TimelinePanel /></div>
+    </> : view === 'timeline' ? <>
+      <WorkspaceIntroduction eyebrow="EVIDENCE / SOURCE TIME" title="Event Timeline" description="Review source-reported events, inspect their provenance, and preserve selected observations to a case." onOpenModule={onOpenModule} />
+      <MonitorQuickRefresh />
+      <div className="focused-timeline-layout">
+        <LayerFilters />
+        <TimelinePanel expanded />
+        <MonitorInspector onHandoff={(request) => { if (request.action === 'ADD_TO_CASE') setHandoff(request.observation) }} />
+      </div>
+    </> : <>
+      <WorkspaceIntroduction eyebrow="GLOBAL CONTEXT / STATISTICAL INTELLIGENCE" title="Country Intelligence" description="Country-level World Bank observations, including their reporting year, freshness, and source. Not live event intelligence." onOpenModule={onOpenModule} />
+      <div className="focused-context-layout"><GlobalContextPanel /></div>
+    </>}
     {handoff && <AddToCaseDialog observation={handoff} onClose={() => setHandoff(null)} onOpenInvestigation={onOpenInvestigation} />}
   </main>
 }
-export function MonitorWorkspace({ user, onOpenInvestigation }: { user: AuthUser; onOpenInvestigation: (id: number) => void }) { return <MonitorErrorBoundary><MonitorProvider><MonitorContent user={user} onOpenInvestigation={onOpenInvestigation} /></MonitorProvider></MonitorErrorBoundary> }
+export function MonitorWorkspace({ user, onOpenInvestigation, onOpenModule, view = 'monitor' }: { user: AuthUser; onOpenInvestigation: (id: number) => void; onOpenModule: (module: ModuleId) => void; view?: 'monitor' | 'timeline' | 'global-context' }) {
+  return <MonitorErrorBoundary><MonitorProvider><MonitorContent user={user} onOpenInvestigation={onOpenInvestigation} onOpenModule={onOpenModule} view={view} /></MonitorProvider></MonitorErrorBoundary>
+}
