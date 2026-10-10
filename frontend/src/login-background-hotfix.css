@@ -1,20 +1,2 @@
-/* Temporary display hotfix: use the approved Figma render directly while binary asset plumbing is normalized. */
-.access-screen {
-  background-image:url("https://www.figma.com/api/mcp/asset/d20f71e2-1481-4dbd-8550-d3ca367102d9.png") !important;
-  background-size:cover !important;
-  background-position:47% center !important;
-  background-repeat:no-repeat !important;
-  background-color:#05080d !important;
-}
-.access-screen > .app-atmosphere[data-variant="login"] { display:none !important; }
-.access-screen::before {
-  background:
-    linear-gradient(90deg,rgba(2,5,8,.30) 0%,rgba(2,5,8,.10) 34%,rgba(2,5,8,.03) 62%,rgba(2,5,8,.16) 100%),
-    radial-gradient(ellipse at 56% 42%,rgba(130,210,218,.06) 0%,rgba(12,31,39,.015) 42%,rgba(2,5,8,.03) 62%,rgba(0,0,0,.12) 100%) !important;
-  mix-blend-mode:normal;
-}
-.access-screen::after {
-  background:
-    radial-gradient(ellipse at 58% 76%,rgba(160,220,225,.055),transparent 34%),
-    linear-gradient(180deg,rgba(255,255,255,.01),rgba(0,0,0,.03) 68%,rgba(0,0,0,.12)) !important;
-}
+/* Phase 2A: local repository-owned background hook. Replace only this URL when a reviewed asset changes. */
+.access-screen { background-image: linear-gradient(90deg, rgba(7,11,16,.42), rgba(7,11,16,.14) 52%, rgba(7,11,16,.34)), url('./assets/login-background.png'); background-size: cover; background-position: left center; }
