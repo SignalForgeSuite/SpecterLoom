@@ -11,6 +11,14 @@ const fallbackChannels: BroadcastChannel[] = [
   { id:'reuters', name:'Reuters',region:'Global',language:'English',channel_url:'https://www.youtube.com/@Reuters',live_page_url:'https://www.youtube.com/@Reuters/live',broadcast_state:'NOT_CHECKED' },
 ]
 const STORAGE_KEY = 'specterloom.newsroom.favorites.v1'
+const PRESETS_KEY = 'specterloom.newsroom.presets.v1'
+const SKY_TEST_URL = 'https://www.youtube.com/watch?v=xDWQ3LkccY8'
+function readPresets(): Record<string, string> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PRESETS_KEY) || '{}')
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? Object.fromEntries(Object.entries(saved).filter(([id, url]) => /^[a-z0-9]+$/.test(id) && typeof url === 'string')) as Record<string,string> : {}
+  } catch { return {} }
+}
 function readFavorites(): string[] {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
@@ -22,6 +30,9 @@ export function GlobalNewsroom() {
   const [directoryError, setDirectoryError] = useState('')
   const [favorites, setFavorites] = useState<string[]>(readFavorites)
   const [onlyFavorites, setOnlyFavorites] = useState(false)
+  const [presets, setPresets] = useState<Record<string,string>>(readPresets)
+  const [presetTarget, setPresetTarget] = useState('sky')
+  const [manualOpen, setManualOpen] = useState(false)
   const [link, setLink] = useState('')
   const [broadcast, setBroadcast] = useState<ResolvedBroadcast | null>(null)
   const [playing, setPlaying] = useState(false)
@@ -47,9 +58,22 @@ export function GlobalNewsroom() {
     event.preventDefault()
     if (busy) return
     setBusy(true); setError(''); setBroadcast(null); setPlaying(false); setPlaybackConcern(false)
-    try { setBroadcast(await resolveBroadcast(link.trim())) }
+    try { const video = await resolveBroadcast(link.trim()); setBroadcast(video); setPlaying(true) }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to verify this YouTube video.') }
     finally { setBusy(false) }
+  }
+  const savePreset = () => {
+    if (!link.trim() || !/^https:\/\//.test(link.trim())) { setError('Paste a YouTube watch URL before saving a channel preset.'); return }
+    const next = { ...presets, [presetTarget]: link.trim() }
+    setPresets(next)
+    try { localStorage.setItem(PRESETS_KEY, JSON.stringify(next)) } catch { setError('Browser storage is unavailable. This preset cannot be retained.') }
+    setChannelMessage('Preset saved in this browser. Select its channel to verify and play it.')
+  }
+  const clearPreset = (id: string) => {
+    const next = { ...presets }
+    delete next[id]
+    setPresets(next)
+    try { localStorage.setItem(PRESETS_KEY, JSON.stringify(next)) } catch { /* optional */ }
   }
   const tuneLive = async (channel: BroadcastChannel) => {
     if (busy || loadingChannel) return
@@ -60,11 +84,22 @@ export function GlobalNewsroom() {
     setPlaying(false)
     setBroadcast(null)
     try {
+      const saved = presets[channel.id] || (channel.id === 'sky' ? SKY_TEST_URL : '')
+      if (saved) {
+        const checked = await resolveBroadcast(saved)
+        if (checked.live_state === 'LIVE_CONFIRMED') {
+          setBroadcast(checked); setLink(checked.watch_url); setPlaying(true)
+          setChannelMessage(channel.name + ': source verified live. Playback opened in SpecterLoom.')
+          return
+        }
+        setChannelMessage(channel.name + ': saved link is not confirmed live. Trying discovery.')
+      }
       const result = await discoverChannelLive(channel.id)
       if (result.broadcast && result.status === 'LIVE_CONFIRMED') {
         setBroadcast(result.broadcast)
+        setPlaying(true)
         setLink(result.broadcast.watch_url)
-        setChannelMessage(`${channel.name}: confirmed live at ${new Date(result.checked_at).toLocaleTimeString()}. Select START PLAYER to watch here.`)
+        setChannelMessage(`${channel.name}: confirmed live at ${new Date(result.checked_at).toLocaleTimeString()}. Playing in SpecterLoom.`)
       } else {
         setChannelMessage(`${channel.name}: ${result.status === 'NO_LIVE_FOUND' ? 'no currently discoverable live broadcast' : result.status === 'NO_EMBEDDABLE_LIVE' ? 'live coverage could not be confirmed as embeddable' : 'channel not found'}. Use FIND FEED to check directly with the broadcaster.`)
       }
@@ -86,12 +121,14 @@ export function GlobalNewsroom() {
     <div className="newsroom-layout">
       <section className="newsroom-main" aria-label="Broadcast viewer">
         <div className="newsroom-section-heading"><div><small>01 / BROADCAST VIEWER</small><h2>Signal window</h2></div><span>{broadcast ? broadcast.live_state.replaceAll('_',' ') : 'NO STREAM SELECTED'}</span></div>
-        <form className="newsroom-link-form" onSubmit={event => void submit(event)}>
+        <button type="button" className="newsroom-manual-toggle" onClick={() => setManualOpen(!manualOpen)} aria-expanded={manualOpen}>{manualOpen ? "HIDE SOURCE MANAGER ▲" : "ADD / CHANGE YOUTUBE SOURCE + "}</button>
+        {manualOpen && <form className="newsroom-link-form" onSubmit={event => void submit(event)}>
           <label htmlFor="newsroom-url">YOUTUBE VIDEO OR LIVE WATCH LINK</label>
           <div><input id="newsroom-url" type="url" placeholder="https://www.youtube.com/watch?v=..." value={link} onChange={event => setLink(event.target.value)} required minLength={20}/><button type="submit" disabled={busy}>{busy ? 'CHECKING…' : 'VERIFY & LOAD →'}</button></div>
           <p>Paste a specific video link, not a channel home page. YouTube must confirm the video is embeddable. A playable video does not automatically mean a live broadcast.</p>
           {error && <p role="alert" className="newsroom-error">{error}</p>}
-        </form>
+          <div className="newsroom-preset-controls"><label htmlFor="newsroom-preset-target">SAVE LINK AS CHANNEL PRESET</label><select id="newsroom-preset-target" value={presetTarget} onChange={e => setPresetTarget(e.target.value)}>{channels.map(ch => <option key={ch.id} value={ch.id}>{ch.name}</option>)}</select><button type="button" onClick={savePreset}>SAVE SOURCE</button></div>
+        </form>}
         {channelMessage && <p className="newsroom-channel-message" role="status">{channelMessage}</p>}
         <div className="newsroom-player">
           {broadcast && playing ? <iframe title={`YouTube broadcast: ${broadcast.title}`} src={broadcast.embed_url} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /> :
@@ -99,11 +136,11 @@ export function GlobalNewsroom() {
               <p>{broadcast ? 'Metadata was confirmed. Playback begins only when you choose to open it.' : 'Choose a broadcaster below, find a watch/live URL on YouTube, and paste that specific video URL here.'}</p>
               {broadcast && <button type="button" className="newsroom-play" onClick={() => setPlaying(true)}><Play size={16}/> START PLAYER</button>}</div>}
         </div>
-        {broadcast && <div className="newsroom-playback-help">
+        {broadcast && playbackConcern && <div className="newsroom-playback-help">
           <div><strong>VIDEO NOT PLAYING?</strong><p>YouTube sometimes retires a livestream recording or disables embedding after metadata was published. A successful metadata check does not guarantee playback. If the player says "Video unavailable", open the current broadcaster page and paste a fresh watch URL.</p></div>
           <div className="newsroom-playback-actions">
             {broadcaster && <a href={broadcaster.live_page_url} target="_blank" rel="noopener noreferrer">FIND CURRENT {broadcaster.name.toUpperCase()} FEED ↗</a>}
-            <button type="button" onClick={() => { setPlaying(false); setPlaybackConcern(true); document.getElementById('newsroom-url')?.focus() }}>REPLACE STREAM URL</button>
+            <button type="button" onClick={() => { setPlaying(false); setManualOpen(true); setPlaybackConcern(false) }}>REPLACE STREAM URL</button>
           </div>
         </div>}
         {playbackConcern && <p className="newsroom-warning" role="status">Paste a fresh YouTube watch link above and select VERIFY &amp; LOAD. Playback of a retired livestream cannot be restored by refreshing the player.</p>}
@@ -117,9 +154,10 @@ export function GlobalNewsroom() {
         <label className="newsroom-only-favs"><input type="checkbox" checked={onlyFavorites} onChange={e=>setOnlyFavorites(e.target.checked)}/> SHOW FAVORITES ONLY</label>
         <div className="newsroom-channels">
           {channels.filter(ch=>!onlyFavorites||favorites.includes(ch.id)).map(ch=><article className="newsroom-channel" key={ch.id}>
-            <div><strong>{ch.name}</strong><small>{ch.region} · {ch.language}</small><small>LIVE STATUS · CHECK ON DEMAND</small></div>
+            <div><strong>{ch.name}</strong><small>{ch.region} · {ch.language}</small><small>{presets[ch.id] ? "SAVED SOURCE · RECHECK ON CLICK" : ch.id === "sky" ? "SKY TEST SOURCE · RECHECK ON CLICK" : "LIVE STATUS · CHECK ON DEMAND"}</small></div>
             <div><button type="button" className="newsroom-favorite" aria-label={favorites.includes(ch.id)?`Remove ${ch.name} from favorites`:`Favorite ${ch.name}`} onClick={()=>toggleFavorite(ch.id)}>{favorites.includes(ch.id)?'★':'☆'}</button>
               <button type="button" className="newsroom-watch-channel" disabled={Boolean(loadingChannel) || busy} onClick={() => void tuneLive(ch)}>{loadingChannel === ch.id ? 'SEARCHING…' : 'WATCH LIVE ▶'}</button>
+              {presets[ch.id] && <button type="button" className="newsroom-clear-preset" onClick={() => clearPreset(ch.id)} title="Remove saved source">CLEAR</button>}
               <a href={ch.live_page_url} target="_blank" rel="noopener noreferrer" aria-label={`Discover ${ch.name} live channel on YouTube`}>FIND FEED ↗</a></div>
           </article>)}
           {onlyFavorites && channels.every(ch=>!favorites.includes(ch.id)) && <p>No favorites saved yet. Use the star beside a channel to add one.</p>}
