@@ -256,3 +256,10 @@ export interface PlaceSearchResult { name: string; latitude: number; longitude: 
 export interface PlaceSearchResponse { locations: PlaceSearchResult[]; retrieved_at: string; source: string }
 export async function searchPlaces(query: string): Promise<PlaceSearchResponse> { return get(`/locations/search?q=${encodeURIComponent(query)}`) }
 export async function getRelatedNews(location: string, topic: string): Promise<NewsCoverage> { return get(`/news/coverage?location=${encodeURIComponent(location)}&topic=${encodeURIComponent(topic)}`) }
+
+
+export interface BroadcastChannel { id: string; name: string; region: string; language: string; channel_url: string; live_page_url: string; broadcast_state: 'NOT_CHECKED' }
+export interface BroadcastDirectory { channels: BroadcastChannel[]; note: string }
+export interface ResolvedBroadcast { video_id: string; watch_url: string; embed_url: string; title: string; publisher: string; embeddable: boolean; live_state: 'UNKNOWN' | 'LIVE_CONFIRMED' | 'UPCOMING' | 'NOT_LIVE'; live_checked_at: string | null; metadata_checked_at: string; provider: string; disclaimer: string }
+export function getBroadcastChannels(): Promise<BroadcastDirectory> { return get('/broadcasts/channels') }
+export function resolveBroadcast(url: string): Promise<ResolvedBroadcast> { return get(`/broadcasts/resolve?url=${encodeURIComponent(url)}`) }
