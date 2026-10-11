@@ -9,6 +9,9 @@ const fallbackChannels: BroadcastChannel[] = [
   { id:'aljazeera', name:'Al Jazeera English',region:'Middle East / Global',language:'English',channel_url:'https://www.youtube.com/@aljazeeraenglish',live_page_url:'https://www.youtube.com/@aljazeeraenglish/live',broadcast_state:'NOT_CHECKED' },
   { id:'euronews', name:'Euronews',region:'Europe',language:'Multilingual',channel_url:'https://www.youtube.com/@euronews',live_page_url:'https://www.youtube.com/@euronews/live',broadcast_state:'NOT_CHECKED' },
   { id:'reuters', name:'Reuters',region:'Global',language:'English',channel_url:'https://www.youtube.com/@Reuters',live_page_url:'https://www.youtube.com/@Reuters/live',broadcast_state:'NOT_CHECKED' },
+  { id:'nasa', name:'NASA Live',region:'Space / Global',language:'English',channel_url:'https://www.youtube.com/@NASA',live_page_url:'https://www.youtube.com/@NASA/live',broadcast_state:'NOT_CHECKED' },
+  { id:'bbc', name:'BBC News',region:'UK / Global',language:'English',channel_url:'https://www.youtube.com/@BBCNews',live_page_url:'https://www.youtube.com/@BBCNews/live',broadcast_state:'NOT_CHECKED' },
+  { id:'arte', name:'ARTE.tv Documentary',region:'Europe / Global',language:'Multilingual',channel_url:'https://www.youtube.com/@artetvdocumentary',live_page_url:'https://www.youtube.com/@artetvdocumentary/live',broadcast_state:'NOT_CHECKED' },
 ]
 const STORAGE_KEY = 'specterloom.newsroom.favorites.v1'
 const PRESETS_KEY = 'specterloom.newsroom.presets.v1'
@@ -162,12 +165,14 @@ export function GlobalNewsroom() {
       const saved = sharedPresets[channel.id] || presets[channel.id] || (channel.id === 'sky' ? SKY_TEST_URL : '')
       if (saved) {
         const checked = await resolveBroadcast(saved)
-        if (checked.live_state === 'LIVE_CONFIRMED') {
+        if (checked.embeddable) {
           setBroadcast(checked); setLink(checked.watch_url); setPlaying(true)
-          setChannelMessage(channel.name + ': source verified live. Playback opened in SpecterLoom.')
+          setChannelMessage(channel.name + (checked.live_state === 'LIVE_CONFIRMED'
+            ? ': source confirmed LIVE by YouTube. Playback opened in SpecterLoom.'
+            : ': video is embeddable, but LIVE status is not confirmed. Playing as a video source.'))
           return
         }
-        setChannelMessage(channel.name + ': saved link is not confirmed live. Trying discovery.')
+        setChannelMessage(channel.name + ': source cannot be embedded. Trying live discovery.')
       }
       const result = await discoverChannelLive(channel.id)
       if (result.broadcast && result.status === 'LIVE_CONFIRMED') {
