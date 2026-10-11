@@ -663,3 +663,40 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
 .event-brief-newsroom-link button{flex:0 0 auto;border:1px solid #88cdd7;border-radius:8px;padding:12px 15px;color:#e5fafc;background:#216775;cursor:pointer;font-weight:800;font-size:11px;}
 @media(max-width:1150px){.newsroom-layout{grid-template-columns:1fr;}.newsroom-channels{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none;}.newsroom-standby{display:none;}}
 @media(max-width:680px){.newsroom-workspace{padding:12px;}.newsroom-hero{padding:17px;}.newsroom-main,.newsroom-right{padding:13px;}.newsroom-link-form>div{flex-direction:column;}.newsroom-link-form button{width:100%;}.newsroom-channels{grid-template-columns:1fr;}.newsroom-player{min-height:210px;}.event-brief-newsroom-link{margin:0 16px 14px;flex-direction:column;align-items:stretch;}.event-brief-newsroom-link button{width:100%;}}
+
+
+/* Newsroom viewport accessibility: the shell normally traps overflow.
+   This workspace owns its own scroll area and always exposes video controls. */
+.shell-main:has(> .newsroom-workspace) {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.shell-main:has(> .newsroom-workspace) > .context-bar {
+  position: sticky;
+  top: 0;
+  flex: 0 0 auto;
+}
+.newsroom-workspace {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+.newsroom-link-form {
+  padding-top: 0;
+  padding-bottom: 16px;
+  margin-bottom: 14px;
+  border-top: none;
+  border-bottom: 1px solid rgba(138,193,205,.22);
+}
+.newsroom-player { min-height: 0; max-height: min(62vh, 550px); }
+.newsroom-player:has(.newsroom-player-idle) {
+  aspect-ratio: auto;
+  height: clamp(180px, 27vh, 270px);
+  min-height: 180px;
+}
+.newsroom-player-idle { padding: 16px; }
+@media (max-width: 680px) {
+  .newsroom-player:has(.newsroom-player-idle) { height: 190px; }
+}
