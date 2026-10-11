@@ -62,7 +62,7 @@ async def news_coverage(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # Explicit submit only; quote normalized terms so user text is not a GDELT operator.
-    query = f'"{place}" "{subject}"'
+    query = f'"{place}" {subject}'
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=False) as client:
             response = await client.get(
@@ -70,10 +70,18 @@ async def news_coverage(
                 params={"query": query, "mode": "artlist", "format": "json", "timespan": "7d", "sort": "datedesc", "maxrecords": "12"},
                 headers={"User-Agent": "SpecterLoom/0.2 (news metadata discovery)"},
             )
-            response.raise_for_status()
-            payload = response.json()
-    except (httpx.HTTPError, ValueError) as exc:
-        raise HTTPException(status_code=503, detail="News discovery temporarily unavailable. Official alerts remain accessible.") from exc
+            if response.status_code == 429 or "rate limit" in response.text[:300].lower() or "too many requests" in response.text[:300].lower():
+                raise HTTPException(status_code=429, detail="News provider is rate limiting requests. Try again later; official alerts remain accessible.")
+            if response.status_code >= 400:
+                raise HTTPException(status_code=503, detail="News provider returned an upstream error. Official alerts remain accessible.")
+            try:
+                payload = response.json()
+            except ValueError as exc:
+                raise HTTPException(status_code=503, detail="News provider returned an unreadable response. Please retry later; official alerts remain accessible.") from exc
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="News search timed out. Try again later; official alerts remain accessible.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="News provider could not be reached. Official alerts remain accessible.") from exc
     rows = payload.get("articles", []) if isinstance(payload, dict) else []
     articles = []
     seen = set()
