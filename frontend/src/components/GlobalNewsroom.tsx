@@ -27,6 +27,7 @@ export function GlobalNewsroom() {
   const [playing, setPlaying] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [playbackConcern, setPlaybackConcern] = useState(false)
   useEffect(() => {
     let active = true
     getBroadcastChannels().then(data => { if (active) setChannels(data.channels) })
@@ -43,11 +44,16 @@ export function GlobalNewsroom() {
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (busy) return
-    setBusy(true); setError(''); setBroadcast(null); setPlaying(false)
+    setBusy(true); setError(''); setBroadcast(null); setPlaying(false); setPlaybackConcern(false)
     try { setBroadcast(await resolveBroadcast(link.trim())) }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to verify this YouTube video.') }
     finally { setBusy(false) }
   }
+  const broadcaster = broadcast ? channels.find(ch => {
+    const publisher = broadcast.publisher.toLowerCase().replace(/[^a-z0-9]/g, '')
+    const name = ch.name.toLowerCase().replace(/[^a-z0-9]/g, '')
+    return publisher === name || publisher.includes(name) || name.includes(publisher)
+  }) : null
   return <main className="newsroom-workspace">
     <header className="newsroom-hero">
       <div><small>GLOBAL INTELLIGENCE / MEDIA MONITORING</small><h1>Global Newsroom</h1>
@@ -69,6 +75,14 @@ export function GlobalNewsroom() {
               <p>{broadcast ? 'Metadata was confirmed. Playback begins only when you choose to open it.' : 'Choose a broadcaster below, find a watch/live URL on YouTube, and paste that specific video URL here.'}</p>
               {broadcast && <button type="button" className="newsroom-play" onClick={() => setPlaying(true)}><Play size={16}/> START PLAYER</button>}</div>}
         </div>
+        {broadcast && <div className="newsroom-playback-help">
+          <div><strong>VIDEO NOT PLAYING?</strong><p>YouTube sometimes retires a livestream recording or disables embedding after metadata was published. A successful metadata check does not guarantee playback. If the player says "Video unavailable", open the current broadcaster page and paste a fresh watch URL.</p></div>
+          <div className="newsroom-playback-actions">
+            {broadcaster && <a href={broadcaster.live_page_url} target="_blank" rel="noopener noreferrer">FIND CURRENT {broadcaster.name.toUpperCase()} FEED ↗</a>}
+            <button type="button" onClick={() => { setPlaying(false); setPlaybackConcern(true); document.getElementById('newsroom-url')?.focus() }}>REPLACE STREAM URL</button>
+          </div>
+        </div>}
+        {playbackConcern && <p className="newsroom-warning" role="status">Paste a fresh YouTube watch link above and select VERIFY &amp; LOAD. Playback of a retired livestream cannot be restored by refreshing the player.</p>}
         {broadcast && <div className="newsroom-meta"><div><b>{broadcast.publisher}</b><span>{broadcast.title}</span><small>METADATA CHECKED · {new Date(broadcast.metadata_checked_at).toLocaleString()}</small><small>STREAM STATUS · {broadcast.live_state.replaceAll('_',' ')}{broadcast.live_checked_at ? ' · YouTube Data API confirmed' : ' · live status not confirmed'}</small></div><a href={broadcast.watch_url} target="_blank" rel="noopener noreferrer">OPEN ON YOUTUBE <ExternalLink size={14}/></a></div>}
 
       </section>
