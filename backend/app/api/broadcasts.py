@@ -37,6 +37,9 @@ CHANNELS = [
     {"id": "aljazeera", "name": "Al Jazeera English", "region": "Middle East / Global", "language": "English", "handle": "aljazeeraenglish"},
     {"id": "euronews", "name": "Euronews", "region": "Europe", "language": "Multilingual", "handle": "euronews"},
     {"id": "reuters", "name": "Reuters", "region": "Global", "language": "English", "handle": "Reuters"},
+    {"id": "nasa", "name": "NASA Live", "region": "Space / Global", "language": "English", "handle": "NASA"},
+    {"id": "bbc", "name": "BBC News", "region": "UK / Global", "language": "English", "handle": "BBCNews"},
+    {"id": "arte", "name": "ARTE.tv Documentary", "region": "Europe / Global", "language": "Multilingual", "handle": "artetvdocumentary"},
 ]
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
