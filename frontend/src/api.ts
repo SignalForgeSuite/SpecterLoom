@@ -248,3 +248,11 @@ export async function addInvestigationEntity(id: number, input: ManualEntityInpu
     throw error
   }
 }
+
+
+export interface NewsArticle { title: string; url: string; publisher: string; discovered_at: string | null; language: string }
+export interface NewsCoverage { articles: NewsArticle[]; provider: string; retrieved_at: string; query_location: string; query_topic: string; truth_semantics: string; note: string }
+export interface PlaceSearchResult { name: string; latitude: number; longitude: number; bounds: { south: number; north: number; west: number; east: number } | null; source: string }
+export interface PlaceSearchResponse { locations: PlaceSearchResult[]; retrieved_at: string; source: string }
+export async function searchPlaces(query: string): Promise<PlaceSearchResponse> { return get(`/locations/search?q=${encodeURIComponent(query)}`) }
+export async function getRelatedNews(location: string, topic: string): Promise<NewsCoverage> { return get(`/news/coverage?location=${encodeURIComponent(location)}&topic=${encodeURIComponent(topic)}`) }

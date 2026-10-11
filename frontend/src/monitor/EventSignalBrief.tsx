@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { NewsCoveragePanel } from './NewsCoveragePanel'
 import type { EventObservation } from '../core/contracts'
 import { formatLocalDateTime } from '../utils/dateTime'
 
@@ -44,6 +45,7 @@ export function EventSignalBrief({ observation, onClose, onAddToCase }: {
         <section><h3>WHERE?</h3><p>{hasLocation ? `${observation.latitude!.toFixed(5)}, ${observation.longitude!.toFixed(5)}` : 'Location coordinates unavailable. Do not infer an exact location.'}</p>{isWeather && p.area_desc != null && <p><strong>Source area:</strong> {display(p.area_desc)}</p>}</section>
         <section><h3>WHAT NEEDS VERIFICATION?</h3><p>{observation.verification_state === 'VERIFIED' ? 'This record is marked verified in the current evidence model. Review the underlying source for operational decisions.' : 'This is source-reported information. Independent corroboration, current status and geographic impact have not been established by this brief.'}</p><p><strong>Source health when cached:</strong> {observation.source_health_at_cache.replaceAll('_', ' ')}</p></section>
       </div>
+      <div className="event-brief-news"><NewsCoveragePanel initialLocation={typeof p.area_desc === 'string' ? p.area_desc.slice(0,100) : typeof p.place === 'string' ? p.place.slice(0,100) : '' } initialTopic={isWeather ? 'severe weather' : observation.event_type.replaceAll('_', ' ').toLowerCase()} /></div>
       <footer className="event-brief-footer">
         <div className="event-brief-source"><b>PROVENANCE</b><span>{observation.source_id} · {observation.source_record_id}</span></div>
         {sourceLink && /^https:\/\//i.test(sourceLink) && <a href={sourceLink} target="_blank" rel="noopener noreferrer">OPEN SOURCE ↗</a>}
