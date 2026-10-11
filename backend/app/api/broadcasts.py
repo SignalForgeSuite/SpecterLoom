@@ -168,6 +168,47 @@ async def discover_channel_live(
                 return {"status": "CHANNEL_NOT_FOUND", "checked_at": checked_at, "channel": channel["name"],
                         "live_page_url": live_page_url, "broadcast": None}
             channel_id = channel_rows[0]["id"]
+            # Operator-supplied video candidate, cross-checked against external
+            # Sky News live directories (2026-10-11). Candidate ID is NOT
+            # proof of liveness; validate via YouTube on EVERY request.
+            known_candidate = "xDWQ3LkccY8" if channel_key == "sky" else None
+            if known_candidate:
+                candidate_response = await client.get(base + "videos", params={
+                    "part": "snippet,status,liveStreamingDetails",
+                    "id": known_candidate, "key": key,
+                })
+                if candidate_response.status_code == 200:
+                    for candidate in candidate_response.json().get("items", []):
+                        snippet = candidate.get("snippet") or {}
+                        status = candidate.get("status") or {}
+                        details = candidate.get("liveStreamingDetails") or {}
+                        if (candidate.get("id") == known_candidate
+                            and snippet.get("channelId") == channel_id
+                            and snippet.get("liveBroadcastContent") == "live"
+                            and status.get("embeddable") is True
+                            and status.get("privacyStatus") == "public"
+                            and details.get("actualStartTime")
+                            and not details.get("actualEndTime")):
+                            return {
+                                "status": "LIVE_CONFIRMED",
+                                "checked_at": checked_at,
+                                "channel": channel["name"],
+                                "live_page_url": live_page_url,
+                                "discovery_method": "operator_supplied_candidate_verified",
+                                "broadcast": {
+                                    "video_id": known_candidate,
+                                    "watch_url": f"https://www.youtube.com/watch?v={known_candidate}",
+                                    "embed_url": f"https://www.youtube-nocookie.com/embed/{known_candidate}?rel=0",
+                                    "title": str(snippet.get("title") or channel["name"])[:240],
+                                    "publisher": str(snippet.get("channelTitle") or channel["name"])[:120],
+                                    "embeddable": True,
+                                    "live_state": "LIVE_CONFIRMED",
+                                    "live_checked_at": checked_at,
+                                    "metadata_checked_at": checked_at,
+                                    "provider": "YouTube Data API v3",
+                                    "disclaimer": "Source-confirmed live and embeddable at check time, but playback can still vary by region and provider settings.",
+                                },
+                            }
             videos_response = await client.get(base + "search", params={
                 "part": "snippet", "channelId": channel_id, "eventType": "live",
                 "type": "video", "maxResults": 5, "key": key,
