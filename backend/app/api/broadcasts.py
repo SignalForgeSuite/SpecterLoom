@@ -179,9 +179,32 @@ async def discover_channel_live(
             found = videos_response.json().get("items", [])
             ids = [item.get("id", {}).get("videoId") for item in found if isinstance(item, dict)]
             ids = [item for item in ids if isinstance(item, str) and VIDEO_ID.fullmatch(item)]
+            discovery_method = "channel_search"
+            if not ids:
+                # Channel-scoped live searches sometimes miss active livestreams.
+                # Retry exactly once using broader live search, then independently
+                # verify the returned channel ID against the requested broadcaster.
+                discovery_method = "global_live_search_verified_channel"
+                fallback = await client.get(base + "search", params={
+                    "part": "snippet", "q": channel["name"] + " live",
+                    "eventType": "live", "type": "video",
+                    "maxResults": 25, "key": key,
+                })
+                if fallback.status_code in (403, 429):
+                    raise HTTPException(status_code=429, detail="YouTube search quota or rate limit reached. Please try later.")
+                if fallback.status_code != 200:
+                    raise HTTPException(status_code=503, detail="YouTube alternate live discovery is unavailable.")
+                matches = fallback.json().get("items", [])
+                ids = [
+                    item.get("id", {}).get("videoId")
+                    for item in matches if isinstance(item, dict)
+                    and item.get("snippet", {}).get("channelId") == channel_id
+                ]
+                ids = [item for item in ids if isinstance(item, str) and VIDEO_ID.fullmatch(item)]
             if not ids:
                 return {"status": "NO_LIVE_FOUND", "checked_at": checked_at, "channel": channel["name"],
-                        "live_page_url": live_page_url, "broadcast": None}
+                        "live_page_url": live_page_url, "broadcast": None,
+                        "discovery_method": discovery_method, "searched_sources": ["channel_search", "global_live_search_verified_channel"]}
             detail_response = await client.get(base + "videos", params={
                 "part": "snippet,status,liveStreamingDetails", "id": ",".join(ids), "key": key,
             })
@@ -204,6 +227,7 @@ async def discover_channel_live(
                     continue
                 return {
                     "status": "LIVE_CONFIRMED", "checked_at": checked_at,
+                    "discovery_method": discovery_method,
                     "channel": channel["name"], "live_page_url": live_page_url,
                     "broadcast": {
                         "video_id": video_id,
@@ -217,7 +241,7 @@ async def discover_channel_live(
                         "disclaimer": "Broadcast currently marked live by YouTube; content is not independently verified and playback can still be restricted.",
                     },
                 }
-            return {"status": "NO_EMBEDDABLE_LIVE", "checked_at": checked_at, "channel": channel["name"],
+            return {"status": "NO_EMBEDDABLE_LIVE", "checked_at": checked_at, "channel": channel["name"], "discovery_method": discovery_method,
                     "live_page_url": live_page_url, "broadcast": None}
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="YouTube lookup timed out. Try again or open the broadcaster's live page.") from exc
