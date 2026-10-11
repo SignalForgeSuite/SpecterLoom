@@ -728,3 +728,10 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
 .newsroom-preset-controls select{flex:1;min-width:150px;padding:10px;background:#061923;border:1px solid #5e99a4;color:#e5f8fa;border-radius:6px;}
 .newsroom-preset-controls button{background:#236879;border:1px solid #85d4df;color:white;border-radius:7px;padding:10px 15px;font-size:11px;font-weight:800;cursor:pointer;}
 .newsroom-clear-preset{background:transparent;border:1px solid #678e99;border-radius:6px;color:#bccbd0;font-size:9px;padding:8px;cursor:pointer;}
+
+
+.newsroom-import-box{margin:9px 0 13px;padding:12px;border:1px solid rgba(131,205,219,.33);border-radius:8px;background:#081d28;}
+.newsroom-import-box summary{cursor:pointer;font-size:11px;letter-spacing:.06em;color:#b4e1e7;font-weight:800;}
+.newsroom-import-box p{font-size:11px;line-height:1.55;color:#adbdc5;}
+.newsroom-import-box textarea{display:block;box-sizing:border-box;width:100%;margin:8px 0;padding:10px;background:#04131b;color:#e8f8fb;border:1px solid #5f98a5;border-radius:6px;font-size:12px;}
+.newsroom-import-box button{padding:9px 13px;background:#226777;border:1px solid #87cbd7;border-radius:6px;color:#fff;font-weight:800;cursor:pointer;}

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ExternalLink, Play, RadioTower, Search, ShieldCheck, Tv } from 'lucide-react'
-import { getBroadcastChannels, resolveBroadcast, discoverChannelLive, type BroadcastChannel, type ResolvedBroadcast } from '../api'
+import { getBroadcastChannels, resolveBroadcast, discoverChannelLive, currentUser, getSharedBroadcastPresets, publishSharedBroadcastPreset, deleteSharedBroadcastPreset, type BroadcastChannel, type ResolvedBroadcast } from '../api'
 
 const fallbackChannels: BroadcastChannel[] = [
   { id:'dw', name:'DW News',region:'Europe / Global',language:'English',channel_url:'https://www.youtube.com/@dwnews',live_page_url:'https://www.youtube.com/@dwnews/live',broadcast_state:'NOT_CHECKED' },
@@ -31,6 +31,11 @@ export function GlobalNewsroom() {
   const [favorites, setFavorites] = useState<string[]>(readFavorites)
   const [onlyFavorites, setOnlyFavorites] = useState(false)
   const [presets, setPresets] = useState<Record<string,string>>(readPresets)
+  const [sharedPresets, setSharedPresets] = useState<Record<string,string>>({})
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [sharedState, setSharedState] = useState('LOADING')
+  const [publishing, setPublishing] = useState(false)
+  const [presetBackup, setPresetBackup] = useState('')
   const [presetTarget, setPresetTarget] = useState('sky')
   const [manualOpen, setManualOpen] = useState(false)
   const [link, setLink] = useState('')
@@ -47,6 +52,76 @@ export function GlobalNewsroom() {
       .catch(() => { if (active) setDirectoryError('Using the local broadcaster directory; server discovery unavailable.') })
     return () => { active = false }
   }, [])
+  useEffect(() => {
+    let active = true
+    currentUser().then(user => { if (active) setIsAdmin(user.role === 'ADMIN') }).catch(() => undefined)
+    getSharedBroadcastPresets()
+      .then(data => {
+        if (!active) return
+        setSharedPresets(Object.fromEntries(data.presets.map(p => [p.channel_id, p.watch_url])))
+        setSharedState('CONNECTED')
+      })
+      .catch(() => { if (active) setSharedState('UNAVAILABLE') })
+    return () => { active = false }
+  }, [])
+  const importPresetBackup = () => {
+    try {
+      const value = JSON.parse(presetBackup)
+      if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('A JSON object of channel IDs and video URLs is required.')
+      const allowed = Object.fromEntries(Object.entries(value).filter(([id, url]) =>
+        channels.some(channel => channel.id === id) && typeof url === 'string' &&
+        /^https:\/\/(www\.)?(youtube\.com\/(watch\?v=|live\/)|youtu\.be\/)/.test(url)
+      )) as Record<string,string>
+      if (!Object.keys(allowed).length) throw Error('No valid YouTube source URLs matched existing broadcaster IDs.')
+      const next = { ...presets, ...allowed }
+      setPresets(next)
+      localStorage.setItem(PRESETS_KEY, JSON.stringify(next))
+      setChannelMessage(Object.keys(allowed).length + ' browser sources imported. Now choose PUBLISH MY SAVED CHANNELS TO APP.')
+      setPresetBackup('')
+      setError('')
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not import saved source backup.') }
+  }
+  const publishAllSaved = async () => {
+    if (!isAdmin || publishing || sharedState !== 'CONNECTED') return
+    setPublishing(true)
+    setError('')
+    let count = 0
+    try {
+      const merged = { ...sharedPresets }
+      for (const [id, url] of Object.entries(presets)) {
+        if (!channels.some(ch => ch.id === id)) continue
+        const response = await publishSharedBroadcastPreset(id, url)
+        merged[id] = response.preset.watch_url
+        count++
+      }
+      setSharedPresets(merged)
+      setChannelMessage(count ? count + ' saved sources published to the shared SpecterLoom database.' : 'No local sources were waiting to be published.')
+    } catch (reason) {
+      setError((reason instanceof Error ? reason.message : 'Could not publish') + '. ' + count + ' channels published before the interruption.')
+      const refreshed = await getSharedBroadcastPresets().catch(() => null)
+      if (refreshed) setSharedPresets(Object.fromEntries(refreshed.presets.map(p => [p.channel_id, p.watch_url])))
+    } finally { setPublishing(false) }
+  }
+  const publishCurrentPreset = async (channelId: string, url: string) => {
+    if (!isAdmin || sharedState !== 'CONNECTED') return
+    setPublishing(true); setError('')
+    try {
+      const result = await publishSharedBroadcastPreset(channelId, url)
+      setSharedPresets(previous => ({ ...previous, [channelId]: result.preset.watch_url }))
+      setChannelMessage('Channel published to the shared SpecterLoom database. All users can now load it.')
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Database save failed') }
+    finally { setPublishing(false) }
+  }
+  const unpublishChannel = async (id: string) => {
+    if (!isAdmin) return
+    setPublishing(true); setError('')
+    try {
+      await deleteSharedBroadcastPreset(id)
+      setSharedPresets(old => { const next = { ...old }; delete next[id]; return next })
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Database removal failed') }
+    finally { setPublishing(false) }
+  }
+
   const toggleFavorite = (id: string) => {
     setFavorites(previous => {
       const next = previous.includes(id) ? previous.filter(x => x !== id) : [...previous,id]
@@ -84,7 +159,7 @@ export function GlobalNewsroom() {
     setPlaying(false)
     setBroadcast(null)
     try {
-      const saved = presets[channel.id] || (channel.id === 'sky' ? SKY_TEST_URL : '')
+      const saved = sharedPresets[channel.id] || presets[channel.id] || (channel.id === 'sky' ? SKY_TEST_URL : '')
       if (saved) {
         const checked = await resolveBroadcast(saved)
         if (checked.live_state === 'LIVE_CONFIRMED') {
@@ -127,7 +202,7 @@ export function GlobalNewsroom() {
           <div><input id="newsroom-url" type="url" placeholder="https://www.youtube.com/watch?v=..." value={link} onChange={event => setLink(event.target.value)} required minLength={20}/><button type="submit" disabled={busy}>{busy ? 'CHECKING…' : 'VERIFY & LOAD →'}</button></div>
           <p>Paste a specific video link, not a channel home page. YouTube must confirm the video is embeddable. A playable video does not automatically mean a live broadcast.</p>
           {error && <p role="alert" className="newsroom-error">{error}</p>}
-          <div className="newsroom-preset-controls"><label htmlFor="newsroom-preset-target">SAVE LINK AS CHANNEL PRESET</label><select id="newsroom-preset-target" value={presetTarget} onChange={e => setPresetTarget(e.target.value)}>{channels.map(ch => <option key={ch.id} value={ch.id}>{ch.name}</option>)}</select><button type="button" onClick={savePreset}>SAVE SOURCE</button></div>
+          <div className="newsroom-preset-controls"><label htmlFor="newsroom-preset-target">SAVE LINK AS CHANNEL PRESET</label><select id="newsroom-preset-target" value={presetTarget} onChange={e => setPresetTarget(e.target.value)}>{channels.map(ch => <option key={ch.id} value={ch.id}>{ch.name}</option>)}</select><button type="button" onClick={savePreset}>SAVE IN THIS BROWSER</button>{isAdmin && <button type="button" disabled={publishing || sharedState !== "CONNECTED"} onClick={() => void publishCurrentPreset(presetTarget, link.trim())}>PUBLISH TO APP DATABASE</button>}</div>
         </form>}
         {channelMessage && <p className="newsroom-channel-message" role="status">{channelMessage}</p>}
         <div className="newsroom-player">
@@ -150,13 +225,17 @@ export function GlobalNewsroom() {
       <aside className="newsroom-right" aria-label="Broadcaster directory">
         <div className="newsroom-section-heading"><div><small>02 / CURATED DIRECTORY</small><h2>Global channels</h2></div><ShieldCheck size={19}/></div>
         <p className="newsroom-directory-note">External broadcaster channel links for discovery. Availability, authenticity and live status are not continuously verified.</p>
+        <p className="newsroom-directory-note">SHARED CHANNEL DATABASE · {sharedState}</p>
+        {isAdmin && <details className="newsroom-import-box"><summary>IMPORT CHANNELS FROM AN OLDER PREVIEW</summary><p>One-time migration only. Paste the JSON object from your original Preview browser storage, then publish it to the shared database.</p><textarea value={presetBackup} onChange={event => setPresetBackup(event.target.value)} placeholder='{"sky":"https://www.youtube.com/watch?v=..."}' aria-label="Existing browser channel presets as JSON" rows={3}/><button type="button" onClick={importPresetBackup}>IMPORT SOURCES</button></details>}
+        {isAdmin && Object.keys(presets).length > 0 && <button className="newsroom-manual-toggle" type="button" disabled={publishing || sharedState !== "CONNECTED"} onClick={() => void publishAllSaved()}>{publishing ? "PUBLISHING…" : "PUBLISH MY SAVED CHANNELS TO APP ↑"}</button>}
         {directoryError && <p className="newsroom-warning" role="status">{directoryError}</p>}
         <label className="newsroom-only-favs"><input type="checkbox" checked={onlyFavorites} onChange={e=>setOnlyFavorites(e.target.checked)}/> SHOW FAVORITES ONLY</label>
         <div className="newsroom-channels">
           {channels.filter(ch=>!onlyFavorites||favorites.includes(ch.id)).map(ch=><article className="newsroom-channel" key={ch.id}>
-            <div><strong>{ch.name}</strong><small>{ch.region} · {ch.language}</small><small>{presets[ch.id] ? "SAVED SOURCE · RECHECK ON CLICK" : ch.id === "sky" ? "SKY TEST SOURCE · RECHECK ON CLICK" : "LIVE STATUS · CHECK ON DEMAND"}</small></div>
+            <div><strong>{ch.name}</strong><small>{ch.region} · {ch.language}</small><small>{sharedPresets[ch.id] ? "SHARED SOURCE · READY FOR USERS" : presets[ch.id] ? "BROWSER SOURCE · NOT SHARED" : ch.id === "sky" ? "SKY TEST SOURCE · RECHECK ON CLICK" : "LIVE STATUS · CHECK ON DEMAND"}</small></div>
             <div><button type="button" className="newsroom-favorite" aria-label={favorites.includes(ch.id)?`Remove ${ch.name} from favorites`:`Favorite ${ch.name}`} onClick={()=>toggleFavorite(ch.id)}>{favorites.includes(ch.id)?'★':'☆'}</button>
               <button type="button" className="newsroom-watch-channel" disabled={Boolean(loadingChannel) || busy} onClick={() => void tuneLive(ch)}>{loadingChannel === ch.id ? 'SEARCHING…' : 'WATCH LIVE ▶'}</button>
+              {isAdmin && sharedPresets[ch.id] && <button type="button" className="newsroom-clear-preset" disabled={publishing} onClick={() => void unpublishChannel(ch.id)}>UNPUBLISH</button>}
               {presets[ch.id] && <button type="button" className="newsroom-clear-preset" onClick={() => clearPreset(ch.id)} title="Remove saved source">CLEAR</button>}
               <a href={ch.live_page_url} target="_blank" rel="noopener noreferrer" aria-label={`Discover ${ch.name} live channel on YouTube`}>FIND FEED ↗</a></div>
           </article>)}

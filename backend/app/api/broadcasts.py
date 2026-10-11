@@ -15,9 +15,13 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from ..api.auth import current_user
-from ..models import User
+from ..models import User, UserRole, BroadcastPreset
+from ..database import get_db
 
 router = APIRouter(prefix="/broadcasts", tags=["broadcasts"], dependencies=[Depends(current_user)])
 
@@ -70,6 +74,65 @@ def channels(_user: User = Depends(current_user)) -> dict:
         "note": "Directory links are broadcaster entry points; no active broadcast is asserted.",
     }
 
+
+
+class SharedPresetInput(BaseModel):
+    url: str = Field(min_length=20, max_length=350)
+
+
+def _shared_preset_row(row: BroadcastPreset) -> dict:
+    return {
+        "channel_id": row.channel_id,
+        "watch_url": f"https://www.youtube.com/watch?v={row.video_id}",
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+@router.get("/presets")
+def list_shared_presets(session: Session = Depends(get_db)) -> dict:
+    rows = session.scalars(select(BroadcastPreset).order_by(BroadcastPreset.channel_id)).all()
+    return {"presets": [_shared_preset_row(row) for row in rows], "storage": "SHARED_DATABASE"}
+
+
+@router.put("/presets/{channel_id}")
+def save_shared_preset(
+    channel_id: str, payload: SharedPresetInput,
+    session: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    if user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Only an administrator can publish shared Newsroom sources.")
+    if not any(ch["id"] == channel_id for ch in CHANNELS):
+        raise HTTPException(status_code=404, detail="Unknown broadcaster.")
+    video_id = extract_youtube_id(payload.url)
+    if not video_id:
+        raise HTTPException(status_code=422, detail="A supported HTTPS YouTube video/live watch URL is required.")
+    row = session.get(BroadcastPreset, channel_id)
+    if row is None:
+        row = BroadcastPreset(channel_id=channel_id, video_id=video_id)
+        session.add(row)
+    else:
+        row.video_id = video_id
+    row.updated_by_id = user.id
+    row.updated_at = datetime.now(timezone.utc)
+    session.commit()
+    return {"preset": _shared_preset_row(row), "storage": "SHARED_DATABASE"}
+
+
+@router.delete("/presets/{channel_id}")
+def remove_shared_preset(
+    channel_id: str, session: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    if user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Only an administrator can remove shared Newsroom sources.")
+    if not any(ch["id"] == channel_id for ch in CHANNELS):
+        raise HTTPException(status_code=404, detail="Unknown broadcaster.")
+    row = session.get(BroadcastPreset, channel_id)
+    if row is not None:
+        session.delete(row)
+        session.commit()
+    return {"channel_id": channel_id, "removed": True}
 
 @router.get("/resolve")
 async def resolve_video(
