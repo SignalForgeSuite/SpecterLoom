@@ -35,6 +35,7 @@ export function GlobalNewsroom() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [sharedState, setSharedState] = useState('LOADING')
   const [publishing, setPublishing] = useState(false)
+  const [presetBackup, setPresetBackup] = useState('')
   const [presetTarget, setPresetTarget] = useState('sky')
   const [manualOpen, setManualOpen] = useState(false)
   const [link, setLink] = useState('')
@@ -63,6 +64,23 @@ export function GlobalNewsroom() {
       .catch(() => { if (active) setSharedState('UNAVAILABLE') })
     return () => { active = false }
   }, [])
+  const importPresetBackup = () => {
+    try {
+      const value = JSON.parse(presetBackup)
+      if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('A JSON object of channel IDs and video URLs is required.')
+      const allowed = Object.fromEntries(Object.entries(value).filter(([id, url]) =>
+        channels.some(channel => channel.id === id) && typeof url === 'string' &&
+        /^https:\/\/(www\.)?(youtube\.com\/(watch\?v=|live\/)|youtu\.be\/)/.test(url)
+      )) as Record<string,string>
+      if (!Object.keys(allowed).length) throw Error('No valid YouTube source URLs matched existing broadcaster IDs.')
+      const next = { ...presets, ...allowed }
+      setPresets(next)
+      localStorage.setItem(PRESETS_KEY, JSON.stringify(next))
+      setChannelMessage(Object.keys(allowed).length + ' browser sources imported. Now choose PUBLISH MY SAVED CHANNELS TO APP.')
+      setPresetBackup('')
+      setError('')
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not import saved source backup.') }
+  }
   const publishAllSaved = async () => {
     if (!isAdmin || publishing || sharedState !== 'CONNECTED') return
     setPublishing(true)
@@ -208,6 +226,7 @@ export function GlobalNewsroom() {
         <div className="newsroom-section-heading"><div><small>02 / CURATED DIRECTORY</small><h2>Global channels</h2></div><ShieldCheck size={19}/></div>
         <p className="newsroom-directory-note">External broadcaster channel links for discovery. Availability, authenticity and live status are not continuously verified.</p>
         <p className="newsroom-directory-note">SHARED CHANNEL DATABASE · {sharedState}</p>
+        {isAdmin && <details className="newsroom-import-box"><summary>IMPORT CHANNELS FROM AN OLDER PREVIEW</summary><p>One-time migration only. Paste the JSON object from your original Preview browser storage, then publish it to the shared database.</p><textarea value={presetBackup} onChange={event => setPresetBackup(event.target.value)} placeholder='{"sky":"https://www.youtube.com/watch?v=..."}' aria-label="Existing browser channel presets as JSON" rows={3}/><button type="button" onClick={importPresetBackup}>IMPORT SOURCES</button></details>}
         {isAdmin && Object.keys(presets).length > 0 && <button className="newsroom-manual-toggle" type="button" disabled={publishing || sharedState !== "CONNECTED"} onClick={() => void publishAllSaved()}>{publishing ? "PUBLISHING…" : "PUBLISH MY SAVED CHANNELS TO APP ↑"}</button>}
         {directoryError && <p className="newsroom-warning" role="status">{directoryError}</p>}
         <label className="newsroom-only-favs"><input type="checkbox" checked={onlyFavorites} onChange={e=>setOnlyFavorites(e.target.checked)}/> SHOW FAVORITES ONLY</label>
