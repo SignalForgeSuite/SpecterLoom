@@ -376,3 +376,43 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
   .country-command-launch { width:100%; }
 }
 @media(prefers-reduced-motion:reduce) { .country-command-launch,.country-command .country-presets button { transition:none; } }
+
+
+/* Country Intelligence composition: analyst briefing beside the evidence,
+   not buried beneath long historical and comparison tables. */
+.focused-context-layout > .monitor-panel {
+  max-width: none;
+}
+.country-insights {
+  grid-template-columns: minmax(0, 1.65fr) minmax(305px, .95fr);
+  grid-template-areas:
+    "history brief"
+    "comparison brief";
+  align-items: start;
+  column-gap: 16px;
+  row-gap: 16px;
+}
+.country-insights > .country-insight-section:nth-child(1) { grid-area: history; min-width: 0; }
+.country-insights > .country-insight-section:nth-child(2) { grid-area: comparison; min-width: 0; }
+.country-insights > .country-insight-section:nth-child(3) {
+  grid-area: brief;
+  min-width: 0;
+  position: sticky;
+  top: 12px;
+}
+.country-insights > .country-insight-section:nth-child(3) .country-brief-grid {
+  grid-template-columns: 1fr;
+}
+@media (max-width: 1180px) {
+  .country-insights {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-areas: "brief" "history" "comparison";
+  }
+  .country-insights > .country-insight-section:nth-child(3) { position: static; }
+  .country-insights > .country-insight-section:nth-child(3) .country-brief-grid {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+}
+@media (max-width: 780px) {
+  .country-insights > .country-insight-section:nth-child(3) .country-brief-grid { grid-template-columns: 1fr; }
+}
