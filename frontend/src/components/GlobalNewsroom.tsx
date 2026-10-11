@@ -57,6 +57,12 @@ export function GlobalNewsroom() {
     <div className="newsroom-layout">
       <section className="newsroom-main" aria-label="Broadcast viewer">
         <div className="newsroom-section-heading"><div><small>01 / BROADCAST VIEWER</small><h2>Signal window</h2></div><span>{broadcast ? broadcast.live_state.replaceAll('_',' ') : 'NO STREAM SELECTED'}</span></div>
+        <form className="newsroom-link-form" onSubmit={event => void submit(event)}>
+          <label htmlFor="newsroom-url">YOUTUBE VIDEO OR LIVE WATCH LINK</label>
+          <div><input id="newsroom-url" type="url" placeholder="https://www.youtube.com/watch?v=..." value={link} onChange={event => setLink(event.target.value)} required minLength={20}/><button type="submit" disabled={busy}>{busy ? 'CHECKING…' : 'VERIFY & LOAD →'}</button></div>
+          <p>Paste a specific video link, not a channel home page. YouTube must confirm the video is embeddable. A playable video does not automatically mean a live broadcast.</p>
+          {error && <p role="alert" className="newsroom-error">{error}</p>}
+        </form>
         <div className="newsroom-player">
           {broadcast && playing ? <iframe title={`YouTube broadcast: ${broadcast.title}`} src={broadcast.embed_url} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /> :
             <div className="newsroom-player-idle"><Tv size={46} strokeWidth={1}/><strong>{broadcast ? broadcast.title : 'AWAITING VERIFIED VIDEO LINK'}</strong>
@@ -64,12 +70,7 @@ export function GlobalNewsroom() {
               {broadcast && <button type="button" className="newsroom-play" onClick={() => setPlaying(true)}><Play size={16}/> START PLAYER</button>}</div>}
         </div>
         {broadcast && <div className="newsroom-meta"><div><b>{broadcast.publisher}</b><span>{broadcast.title}</span><small>METADATA CHECKED · {new Date(broadcast.metadata_checked_at).toLocaleString()}</small><small>STREAM STATUS · {broadcast.live_state.replaceAll('_',' ')}{broadcast.live_checked_at ? ' · YouTube Data API confirmed' : ' · live status not confirmed'}</small></div><a href={broadcast.watch_url} target="_blank" rel="noopener noreferrer">OPEN ON YOUTUBE <ExternalLink size={14}/></a></div>}
-        <form className="newsroom-link-form" onSubmit={event => void submit(event)}>
-          <label htmlFor="newsroom-url">YOUTUBE VIDEO OR LIVE WATCH LINK</label>
-          <div><input id="newsroom-url" type="url" placeholder="https://www.youtube.com/watch?v=..." value={link} onChange={event => setLink(event.target.value)} required minLength={20}/><button type="submit" disabled={busy}>{busy ? 'CHECKING…' : 'VERIFY & LOAD →'}</button></div>
-          <p>Paste a specific video link, not a channel home page. YouTube must confirm the video is embeddable. A playable video does not automatically mean a live broadcast.</p>
-          {error && <p role="alert" className="newsroom-error">{error}</p>}
-        </form>
+
       </section>
       <aside className="newsroom-right" aria-label="Broadcaster directory">
         <div className="newsroom-section-heading"><div><small>02 / CURATED DIRECTORY</small><h2>Global channels</h2></div><ShieldCheck size={19}/></div>
