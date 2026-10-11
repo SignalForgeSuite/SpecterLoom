@@ -40,6 +40,10 @@ CHANNELS = [
     {"id": "nasa", "name": "NASA Live", "region": "Space / Global", "language": "English", "handle": "NASA"},
     {"id": "bbc", "name": "BBC News", "region": "UK / Global", "language": "English", "handle": "BBCNews"},
     {"id": "arte", "name": "ARTE.tv Documentary", "region": "Europe / Global", "language": "Multilingual", "handle": "artetvdocumentary"},
+    {"id": "fox5ny", "name": "Fox 5 New York CCTV", "region": "New York / USA", "language": "English", "handle": "fox5newyork"},
+    {"id": "un", "name": "United Nations", "region": "Global", "language": "Multilingual", "handle": "unitednations"},
+    {"id": "surfline", "name": "Surfline", "region": "Coastal / Global", "language": "English", "handle": "surfline"},
+    {"id": "streamtime", "name": "StreamTime Live", "region": "Global", "language": "English", "handle": "streamtimelive"},
 ]
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
