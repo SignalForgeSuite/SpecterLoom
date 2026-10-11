@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import logging
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse
 
@@ -19,6 +20,9 @@ from ..api.auth import current_user
 from ..models import User
 
 router = APIRouter(prefix="/broadcasts", tags=["broadcasts"], dependencies=[Depends(current_user)])
+
+# Avoid HTTPX info logs of URLs containing API key query parameters.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # Directories point to official-looking broadcaster handles, not fixed video IDs.
 # Operators must verify authenticity before relying on an external channel.
@@ -156,7 +160,6 @@ async def discover_channel_live(
             base = "https://www.googleapis.com/youtube/v3/"
             ch_response = await client.get(base + "channels", params={
                 "part": "id", "forHandle": channel["handle"], "key": key,
-                "fields": "items(id),error(message,errors(reason))",
             })
             if ch_response.status_code != 200:
                 raise HTTPException(status_code=503, detail="YouTube channel verification unavailable. Try the broadcaster's official live page.")
