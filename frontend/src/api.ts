@@ -267,3 +267,22 @@ export function resolveBroadcast(url: string): Promise<ResolvedBroadcast> { retu
 
 export interface LiveChannelResult { status: 'LIVE_CONFIRMED' | 'NO_LIVE_FOUND' | 'NO_EMBEDDABLE_LIVE' | 'CHANNEL_NOT_FOUND'; checked_at: string; channel: string; live_page_url: string; broadcast: ResolvedBroadcast | null }
 export function discoverChannelLive(channelId: string): Promise<LiveChannelResult> { return get(`/broadcasts/channels/${encodeURIComponent(channelId)}/live`) }
+
+
+export interface SharedBroadcastPreset { channel_id: string; watch_url: string; updated_at: string | null }
+export interface SharedBroadcastPresets { presets: SharedBroadcastPreset[]; storage: 'SHARED_DATABASE' }
+export function getSharedBroadcastPresets(): Promise<SharedBroadcastPresets> { return get('/broadcasts/presets') }
+export async function publishSharedBroadcastPreset(channelId: string, url: string): Promise<{ preset: SharedBroadcastPreset }> {
+  const response = await fetch(`${API_BASE_URL}/broadcasts/presets/${encodeURIComponent(channelId)}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ url })
+  })
+  if (!response.ok) throw new Error(`Shared channel save failed (${response.status})`)
+  return response.json()
+}
+export async function deleteSharedBroadcastPreset(channelId: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/broadcasts/presets/${encodeURIComponent(channelId)}`, {
+    method: 'DELETE', headers: authHeaders()
+  })
+  if (!response.ok) throw new Error(`Shared channel removal failed (${response.status})`)
+}
