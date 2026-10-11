@@ -5,6 +5,7 @@ import { MonitorProvider, useMonitor } from './MonitorContext'
 import { MonitorMap } from './MonitorMap'
 import { HealthStrip, LayerFilters, MonitorInspector, TimelinePanel } from './MonitorPanels'
 import { AddToCaseDialog } from './AddToCaseDialog'
+import { EventSignalBrief } from './EventSignalBrief'
 import { GlobalContextPanel } from './GlobalContextPanel'
 import type { EventObservation } from '../core/contracts'
 
@@ -28,6 +29,7 @@ function WorkspaceIntroduction({ eyebrow, title, description, onOpenModule }: { 
 }
 function MonitorContent({ user, onOpenInvestigation, onOpenModule, view }: { user: AuthUser; onOpenInvestigation: (id: number) => void; onOpenModule: (module: ModuleId) => void; view: 'monitor' | 'timeline' | 'global-context' }) {
   const [handoff, setHandoff] = useState<EventObservation | null>(null)
+  const [brief, setBrief] = useState<EventObservation | null>(null)
   return <main className={`monitor-workspace ${view !== 'monitor' ? 'focused-workspace' : ''}`}>
     {view === 'monitor' ? <>
       <HealthStrip userName={user.display_name} role={user.role} />
@@ -36,19 +38,20 @@ function MonitorContent({ user, onOpenInvestigation, onOpenModule, view }: { use
         <button type="button" onClick={() => onOpenModule('timeline')}>EVENT TIMELINE ↗</button>
         <button type="button" onClick={() => onOpenModule('global-context')}>COUNTRY INTELLIGENCE ↗</button>
       </nav>
-      <div className="monitor-layout"><LayerFilters /><MonitorMap /><MonitorInspector onHandoff={(request) => { if (request.action === 'ADD_TO_CASE') setHandoff(request.observation) }} /><TimelinePanel /></div>
+      <div className="monitor-layout"><LayerFilters /><MonitorMap /><MonitorInspector onHandoff={(request) => { if (request.action === 'ADD_TO_CASE') setHandoff(request.observation) }} /><TimelinePanel onOpenEvent={setBrief} /></div>
     </> : view === 'timeline' ? <>
       <WorkspaceIntroduction eyebrow="EVIDENCE / SOURCE TIME" title="Event Timeline" description="Review source-reported events, inspect their provenance, and preserve selected observations to a case." onOpenModule={onOpenModule} />
       <MonitorQuickRefresh />
       <div className="focused-timeline-layout">
         <LayerFilters />
-        <TimelinePanel expanded />
+        <TimelinePanel expanded onOpenEvent={setBrief} />
         <MonitorInspector onHandoff={(request) => { if (request.action === 'ADD_TO_CASE') setHandoff(request.observation) }} />
       </div>
     </> : <>
       <WorkspaceIntroduction eyebrow="GLOBAL CONTEXT / STATISTICAL INTELLIGENCE" title="Country Intelligence" description="Country-level World Bank observations, including their reporting year, freshness, and source. Not live event intelligence." onOpenModule={onOpenModule} />
       <div className="focused-context-layout"><GlobalContextPanel /></div>
     </>}
+    {brief && !handoff && <EventSignalBrief observation={brief} onClose={() => setBrief(null)} onAddToCase={observation => { setBrief(null); setHandoff(observation) }} />}
     {handoff && <AddToCaseDialog observation={handoff} onClose={() => setHandoff(null)} onOpenInvestigation={onOpenInvestigation} />}
   </main>
 }
