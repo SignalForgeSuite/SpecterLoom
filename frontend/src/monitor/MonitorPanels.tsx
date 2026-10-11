@@ -64,7 +64,7 @@ export function MonitorInspector({ onHandoff }: { onHandoff?: (request: Observat
 }
 
 export function TimelinePanel({ expanded = false }: { expanded?: boolean }) {
-  const ROW_HEIGHT = expanded ? 104 : 68 // Fixed height is required for deterministic, dependency-free virtualization.
+  const ROW_HEIGHT = expanded ? 140 : 88 // Fixed height is required for deterministic, dependency-free virtualization.
   const OVERSCAN = 5
   const [tab, setTab] = useState<'TIMELINE' | 'ALERTS'>('TIMELINE')
   const [viewport, setViewport] = useState({ top: 0, height: 260 })
