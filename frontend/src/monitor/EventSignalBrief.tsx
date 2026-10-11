@@ -41,6 +41,7 @@ export function EventSignalBrief({ observation, onClose, onAddToCase }: {
         <span>{observation.cache_state === 'AVAILABLE' ? 'CACHED' : observation.cache_state}</span>
         {observation.severity && <span>SEVERITY · {observation.severity}</span>}
       </div>
+      <p className="event-brief-status-note">READ-ONLY EVIDENCE LABELS · Open Source and Add to Investigation are the available actions.</p>
       {cacheWarning && <p className="event-brief-warning">Showing a cached record. Conditions may have changed since the last successful source update.</p>}
       <div className="event-brief-sections">
         <section><h3>WHAT HAPPENED</h3><p>{eventDetail}</p>{observation.status && <p><strong>Reported status:</strong> {observation.status}</p>}</section>
