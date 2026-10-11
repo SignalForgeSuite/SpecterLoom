@@ -1,0 +1,46 @@
+:root {
+  color-scheme: dark;
+  --sl-background: #070b10;
+  --sl-foreground: #e7eef1;
+  --sl-surface: #0b1219;
+  --sl-panel: #101a22;
+  --sl-panel-elevated: #16242d;
+  --sl-muted: #8b9aa3;
+  --sl-border: rgba(200, 222, 227, .16);
+  --sl-primary: #7ac8cf;
+  --sl-primary-foreground: #061015;
+  --sl-secondary: #263743;
+  --sl-secondary-foreground: #dce8eb;
+  --sl-accent: #a6dadd;
+  --sl-success: #70d0aa;
+  --sl-warning: #ddb06d;
+  --sl-danger: #e08a91;
+  --sl-info: #8dbbd7;
+  --sl-focus: #a6e5e8;
+  --sl-sidebar: #0b141c;
+  --sl-live: #70d0aa;
+  --sl-cached: #c4a4e8;
+  --sl-stale: #ddb06d;
+  --sl-degraded: #e0a16f;
+  --sl-offline: #c47b85;
+  --sl-verified: #70d0aa;
+  --sl-unverified: #ddb06d;
+  --sl-unknown: #8b9aa3;
+  --sl-lost: #e08a91;
+  --sl-radius: 12px;
+  --sl-radius-sm: 8px;
+  --sl-shadow-panel: 0 18px 50px rgba(0, 0, 0, .28);
+}
+
+@theme inline {
+  --color-background: var(--sl-background);
+  --color-foreground: var(--sl-foreground);
+  --color-primary: var(--sl-primary);
+  --color-secondary: var(--sl-secondary);
+  --color-muted: var(--sl-muted);
+  --color-accent: var(--sl-accent);
+  --color-border: var(--sl-border);
+  --color-ring: var(--sl-focus);
+  --radius-sm: var(--sl-radius-sm);
+  --radius-md: var(--sl-radius);
+}

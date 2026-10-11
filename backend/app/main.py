@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
 from . import models
-from .api import auth, contacts, ct, dns, geocode, health, images, investigations, manual_entities, monitor, rdap
+from .api import auth, contacts, ct, dns, geocode, global_context, health, images, investigations, manual_entities, monitor, rdap
 from .config import settings
 from .database import Base, engine
 
@@ -45,7 +45,7 @@ def create_app(*, initialize_database: bool = True) -> FastAPI:
     )
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+        allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "http://tauri.localhost"],
         allow_methods=["GET", "POST", "PATCH"],
         allow_headers=["Content-Type", "Authorization"],
     )
@@ -59,7 +59,14 @@ def create_app(*, initialize_database: bool = True) -> FastAPI:
     application.include_router(rdap.router)
     application.include_router(ct.router)
     application.include_router(geocode.router)
+    application.include_router(global_context.router)
     application.include_router(monitor.router)
+    # Vercel Services currently forwards the /api prefix to the backend service.
+    # Register the same API surface under /api while preserving local desktop routes.
+    for api_router in (health.router, auth.router, investigations.router, images.router, contacts.router,
+                       manual_entities.router, dns.router, rdap.router, ct.router, geocode.router,
+                       global_context.router, monitor.router):
+        application.include_router(api_router, prefix="/api")
     return application
 
 

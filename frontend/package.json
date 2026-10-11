@@ -5,19 +5,26 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "tauri": "tauri",
+    "desktop:dev": "tauri dev",
     "build": "tsc -b && vite build",
-    "test": "rm -rf .test-build && tsc -p tsconfig.test.json && printf '{\"type\":\"commonjs\"}' > .test-build/package.json && node --test tests/*.test.cjs",
+    "test": "node scripts/run-tests.cjs",
     "preview": "vite preview"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "cytoscape": "^3.33.1",
+    "lucide-react": "^1.48.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-force-graph-3d": "^1.29.0",
+    "tailwind-merge": "^3.7.0",
     "three": "^0.185.1"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.12.0",
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7",
     "@vitejs/plugin-react": "^5.0.2",
