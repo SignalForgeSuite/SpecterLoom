@@ -131,3 +131,94 @@ async def resolve_video(
         "provider": "YouTube oEmbed" + (" + Data API" if checked else ""),
         "disclaimer": "Embeddable metadata alone does not confirm that a broadcast is live or independently verified.",
     }
+
+
+@router.get("/channels/{channel_key}/live")
+async def discover_channel_live(
+    channel_key: str,
+    _user: User = Depends(current_user),
+) -> dict:
+    """Explicit operator click, never background polling or speculative live results.
+
+    YouTube search.list costs 100 quota units per call. A no-result outcome
+    means no currently discoverable LIVE stream, not that the channel is off air.
+    """
+    channel = next((entry for entry in CHANNELS if entry["id"] == channel_key), None)
+    if channel is None:
+        raise HTTPException(status_code=404, detail="Unknown broadcaster.")
+    key = os.environ.get("YOUTUBE_DATA_API_KEY", "").strip()
+    if not key:
+        raise HTTPException(status_code=503, detail="YouTube Data API key not configured for this deployment.")
+    checked_at = datetime.now(timezone.utc).isoformat()
+    live_page_url = f"https://www.youtube.com/@{channel['handle']}/live"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(11, connect=4), follow_redirects=False) as client:
+            base = "https://www.googleapis.com/youtube/v3/"
+            ch_response = await client.get(base + "channels", params={
+                "part": "id", "forHandle": channel["handle"], "key": key,
+                "fields": "items(id),error(message,errors(reason))",
+            })
+            if ch_response.status_code != 200:
+                raise HTTPException(status_code=503, detail="YouTube channel verification unavailable. Try the broadcaster's official live page.")
+            channel_rows = ch_response.json().get("items", [])
+            if not channel_rows:
+                return {"status": "CHANNEL_NOT_FOUND", "checked_at": checked_at, "channel": channel["name"],
+                        "live_page_url": live_page_url, "broadcast": None}
+            channel_id = channel_rows[0]["id"]
+            videos_response = await client.get(base + "search", params={
+                "part": "snippet", "channelId": channel_id, "eventType": "live",
+                "type": "video", "maxResults": 5, "key": key,
+            })
+            if videos_response.status_code in (403, 429):
+                raise HTTPException(status_code=429, detail="YouTube search quota or rate limit reached. Retry later or open the broadcaster's live page.")
+            if videos_response.status_code != 200:
+                raise HTTPException(status_code=503, detail="YouTube live search is unavailable. Open the broadcaster's live page.")
+            found = videos_response.json().get("items", [])
+            ids = [item.get("id", {}).get("videoId") for item in found if isinstance(item, dict)]
+            ids = [item for item in ids if isinstance(item, str) and VIDEO_ID.fullmatch(item)]
+            if not ids:
+                return {"status": "NO_LIVE_FOUND", "checked_at": checked_at, "channel": channel["name"],
+                        "live_page_url": live_page_url, "broadcast": None}
+            detail_response = await client.get(base + "videos", params={
+                "part": "snippet,status,liveStreamingDetails", "id": ",".join(ids), "key": key,
+            })
+            if detail_response.status_code != 200:
+                raise HTTPException(status_code=503, detail="YouTube broadcast confirmation unavailable. Try later.")
+            items = detail_response.json().get("items", [])
+            for item in items:
+                snippet = item.get("snippet", {})
+                status = item.get("status", {})
+                details = item.get("liveStreamingDetails", {})
+                # Confirm current broadcaster identity, liveness, and embed permission.
+                if (snippet.get("channelId") != channel_id or
+                    snippet.get("liveBroadcastContent") != "live" or
+                    status.get("embeddable") is not True or
+                    status.get("privacyStatus") != "public" or
+                    not details.get("actualStartTime") or details.get("actualEndTime")):
+                    continue
+                video_id = item.get("id")
+                if not isinstance(video_id, str) or not VIDEO_ID.fullmatch(video_id):
+                    continue
+                return {
+                    "status": "LIVE_CONFIRMED", "checked_at": checked_at,
+                    "channel": channel["name"], "live_page_url": live_page_url,
+                    "broadcast": {
+                        "video_id": video_id,
+                        "watch_url": f"https://www.youtube.com/watch?v={video_id}",
+                        "embed_url": f"https://www.youtube-nocookie.com/embed/{video_id}?rel=0",
+                        "title": str(snippet.get("title") or channel["name"])[:240],
+                        "publisher": str(snippet.get("channelTitle") or channel["name"])[:120],
+                        "embeddable": True, "live_state": "LIVE_CONFIRMED",
+                        "live_checked_at": checked_at, "metadata_checked_at": checked_at,
+                        "provider": "YouTube Data API v3",
+                        "disclaimer": "Broadcast currently marked live by YouTube; content is not independently verified and playback can still be restricted.",
+                    },
+                }
+            return {"status": "NO_EMBEDDABLE_LIVE", "checked_at": checked_at, "channel": channel["name"],
+                    "live_page_url": live_page_url, "broadcast": None}
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="YouTube lookup timed out. Try again or open the broadcaster's live page.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="YouTube service unavailable. Open the broadcaster's live page.") from exc
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        raise HTTPException(status_code=503, detail="YouTube returned incomplete live-feed data. Try again later.") from exc

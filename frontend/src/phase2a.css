@@ -711,3 +711,11 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
 .newsroom-playback-actions a:hover,.newsroom-playback-actions button:hover {background:#296171;}
 .newsroom-playback-actions a:focus-visible,.newsroom-playback-actions button:focus-visible {outline:3px solid #abe4e8;outline-offset:2px;}
 @media(max-width:1000px){.newsroom-playback-help{align-items:stretch;flex-direction:column;}.newsroom-playback-actions{flex:auto;}}
+
+
+.newsroom-watch-channel{border:1px solid #6fb7c2;border-radius:7px;background:#215a68;color:#e8fbfe;padding:9px 10px;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap;}
+.newsroom-watch-channel:hover:not(:disabled){background:#328393;}
+.newsroom-watch-channel:disabled{opacity:.55;cursor:wait;}
+.newsroom-channel-message{margin:0 0 12px;padding:12px 15px;border:1px solid rgba(138,211,218,.38);border-radius:8px;background:rgba(26,70,82,.4);color:#ccedf0;font-size:12px;line-height:1.6;}
+.newsroom-channel>div:last-child{flex-wrap:wrap;justify-content:flex-end;}
+@media(max-width:1450px){.newsroom-channel{align-items:flex-start;flex-direction:column;}.newsroom-channel>div:last-child{width:100%;justify-content:flex-start;}}
