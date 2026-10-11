@@ -263,3 +263,7 @@ export interface BroadcastDirectory { channels: BroadcastChannel[]; note: string
 export interface ResolvedBroadcast { video_id: string; watch_url: string; embed_url: string; title: string; publisher: string; embeddable: boolean; live_state: 'UNKNOWN' | 'LIVE_CONFIRMED' | 'UPCOMING' | 'NOT_LIVE'; live_checked_at: string | null; metadata_checked_at: string; provider: string; disclaimer: string }
 export function getBroadcastChannels(): Promise<BroadcastDirectory> { return get('/broadcasts/channels') }
 export function resolveBroadcast(url: string): Promise<ResolvedBroadcast> { return get(`/broadcasts/resolve?url=${encodeURIComponent(url)}`) }
+
+
+export interface LiveChannelResult { status: 'LIVE_CONFIRMED' | 'NO_LIVE_FOUND' | 'NO_EMBEDDABLE_LIVE' | 'CHANNEL_NOT_FOUND'; checked_at: string; channel: string; live_page_url: string; broadcast: ResolvedBroadcast | null }
+export function discoverChannelLive(channelId: string): Promise<LiveChannelResult> { return get(`/broadcasts/channels/${encodeURIComponent(channelId)}/live`) }
