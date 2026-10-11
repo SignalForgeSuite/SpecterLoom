@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ExternalLink, Play, RadioTower, Search, ShieldCheck, Tv } from 'lucide-react'
-import { getBroadcastChannels, resolveBroadcast, type BroadcastChannel, type ResolvedBroadcast } from '../api'
+import { getBroadcastChannels, resolveBroadcast, discoverChannelLive, type BroadcastChannel, type ResolvedBroadcast } from '../api'
 
 const fallbackChannels: BroadcastChannel[] = [
   { id:'dw', name:'DW News',region:'Europe / Global',language:'English',channel_url:'https://www.youtube.com/@dwnews',live_page_url:'https://www.youtube.com/@dwnews/live',broadcast_state:'NOT_CHECKED' },
@@ -26,6 +26,8 @@ export function GlobalNewsroom() {
   const [broadcast, setBroadcast] = useState<ResolvedBroadcast | null>(null)
   const [playing, setPlaying] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [loadingChannel, setLoadingChannel] = useState<string | null>(null)
+  const [channelMessage, setChannelMessage] = useState('')
   const [error, setError] = useState('')
   const [playbackConcern, setPlaybackConcern] = useState(false)
   useEffect(() => {
@@ -49,6 +51,27 @@ export function GlobalNewsroom() {
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to verify this YouTube video.') }
     finally { setBusy(false) }
   }
+  const tuneLive = async (channel: BroadcastChannel) => {
+    if (busy || loadingChannel) return
+    setLoadingChannel(channel.id)
+    setChannelMessage('')
+    setError('')
+    setPlaybackConcern(false)
+    setPlaying(false)
+    setBroadcast(null)
+    try {
+      const result = await discoverChannelLive(channel.id)
+      if (result.broadcast && result.status === 'LIVE_CONFIRMED') {
+        setBroadcast(result.broadcast)
+        setLink(result.broadcast.watch_url)
+        setChannelMessage(`${channel.name}: confirmed live at ${new Date(result.checked_at).toLocaleTimeString()}. Select START PLAYER to watch here.`)
+      } else {
+        setChannelMessage(`${channel.name}: ${result.status === 'NO_LIVE_FOUND' ? 'no currently discoverable live broadcast' : result.status === 'NO_EMBEDDABLE_LIVE' ? 'live coverage could not be confirmed as embeddable' : 'channel not found'}. Use FIND FEED to check directly with the broadcaster.`)
+      }
+    } catch (reason) {
+      setChannelMessage(`${channel.name}: ${reason instanceof Error ? reason.message : 'Live discovery unavailable'}`)
+    } finally { setLoadingChannel(null) }
+  }
   const broadcaster = broadcast ? channels.find(ch => {
     const publisher = broadcast.publisher.toLowerCase().replace(/[^a-z0-9]/g, '')
     const name = ch.name.toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -69,6 +92,7 @@ export function GlobalNewsroom() {
           <p>Paste a specific video link, not a channel home page. YouTube must confirm the video is embeddable. A playable video does not automatically mean a live broadcast.</p>
           {error && <p role="alert" className="newsroom-error">{error}</p>}
         </form>
+        {channelMessage && <p className="newsroom-channel-message" role="status">{channelMessage}</p>}
         <div className="newsroom-player">
           {broadcast && playing ? <iframe title={`YouTube broadcast: ${broadcast.title}`} src={broadcast.embed_url} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /> :
             <div className="newsroom-player-idle"><Tv size={46} strokeWidth={1}/><strong>{broadcast ? broadcast.title : 'AWAITING VERIFIED VIDEO LINK'}</strong>
@@ -93,8 +117,9 @@ export function GlobalNewsroom() {
         <label className="newsroom-only-favs"><input type="checkbox" checked={onlyFavorites} onChange={e=>setOnlyFavorites(e.target.checked)}/> SHOW FAVORITES ONLY</label>
         <div className="newsroom-channels">
           {channels.filter(ch=>!onlyFavorites||favorites.includes(ch.id)).map(ch=><article className="newsroom-channel" key={ch.id}>
-            <div><strong>{ch.name}</strong><small>{ch.region} · {ch.language}</small><small>LIVE STATUS · NOT CHECKED</small></div>
+            <div><strong>{ch.name}</strong><small>{ch.region} · {ch.language}</small><small>LIVE STATUS · CHECK ON DEMAND</small></div>
             <div><button type="button" className="newsroom-favorite" aria-label={favorites.includes(ch.id)?`Remove ${ch.name} from favorites`:`Favorite ${ch.name}`} onClick={()=>toggleFavorite(ch.id)}>{favorites.includes(ch.id)?'★':'☆'}</button>
+              <button type="button" className="newsroom-watch-channel" disabled={Boolean(loadingChannel) || busy} onClick={() => void tuneLive(ch)}>{loadingChannel === ch.id ? 'SEARCHING…' : 'WATCH LIVE ▶'}</button>
               <a href={ch.live_page_url} target="_blank" rel="noopener noreferrer" aria-label={`Discover ${ch.name} live channel on YouTube`}>FIND FEED ↗</a></div>
           </article>)}
           {onlyFavorites && channels.every(ch=>!favorites.includes(ch.id)) && <p>No favorites saved yet. Use the star beside a channel to add one.</p>}
