@@ -700,3 +700,14 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
 @media (max-width: 680px) {
   .newsroom-player:has(.newsroom-player-idle) { height: 190px; }
 }
+
+
+/* Playback recovery after YouTube retires a livestream recording. */
+.newsroom-playback-help { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 13px; margin-top:12px; border:1px solid rgba(225,173,100,.3); border-radius:9px; background:rgba(49,34,17,.32); }
+.newsroom-playback-help strong {font-size:10px;letter-spacing:.1em;color:#eacb9e;}
+.newsroom-playback-help p {max-width:640px;margin:5px 0 0;font-size:11px;line-height:1.55;color:#c3b9aa;}
+.newsroom-playback-actions {display:flex;flex-wrap:wrap;gap:8px;flex:0 0 auto;}
+.newsroom-playback-actions a,.newsroom-playback-actions button {display:inline-flex;align-items:center;justify-content:center;min-height:38px;border:1px solid rgba(158,213,224,.55);border-radius:7px;background:#16333f;color:#e5f7fa;padding:8px 11px;font-size:10px;font-weight:800;text-decoration:none;cursor:pointer;}
+.newsroom-playback-actions a:hover,.newsroom-playback-actions button:hover {background:#296171;}
+.newsroom-playback-actions a:focus-visible,.newsroom-playback-actions button:focus-visible {outline:3px solid #abe4e8;outline-offset:2px;}
+@media(max-width:1000px){.newsroom-playback-help{align-items:stretch;flex-direction:column;}.newsroom-playback-actions{flex:auto;}}
