@@ -1,0 +1,91 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { ExternalLink, Play, RadioTower, Search, ShieldCheck, Tv, X } from 'lucide-react'
+import { getBroadcastChannels, resolveBroadcast, type BroadcastChannel, type ResolvedBroadcast } from '../api'
+
+const fallbackChannels: BroadcastChannel[] = [
+  { id:'dw', name:'DW News',region:'Europe / Global',language:'English',channel_url:'https://www.youtube.com/@dwnews',live_page_url:'https://www.youtube.com/@dwnews/live',broadcast_state:'NOT_CHECKED' },
+  { id:'france24', name:'France 24 English',region:'Europe / Global',language:'English',channel_url:'https://www.youtube.com/@FRANCE24English',live_page_url:'https://www.youtube.com/@FRANCE24English/live',broadcast_state:'NOT_CHECKED' },
+  { id:'sky', name:'Sky News',region:'UK / Global',language:'English',channel_url:'https://www.youtube.com/@SkyNews',live_page_url:'https://www.youtube.com/@SkyNews/live',broadcast_state:'NOT_CHECKED' },
+  { id:'aljazeera', name:'Al Jazeera English',region:'Middle East / Global',language:'English',channel_url:'https://www.youtube.com/@aljazeeraenglish',live_page_url:'https://www.youtube.com/@aljazeeraenglish/live',broadcast_state:'NOT_CHECKED' },
+  { id:'euronews', name:'Euronews',region:'Europe',language:'Multilingual',channel_url:'https://www.youtube.com/@euronews',live_page_url:'https://www.youtube.com/@euronews/live',broadcast_state:'NOT_CHECKED' },
+  { id:'reuters', name:'Reuters',region:'Global',language:'English',channel_url:'https://www.youtube.com/@Reuters',live_page_url:'https://www.youtube.com/@Reuters/live',broadcast_state:'NOT_CHECKED' },
+]
+const STORAGE_KEY = 'specterloom.newsroom.favorites.v1'
+function readFavorites(): string[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
+    return Array.isArray(data) ? data.filter((x): x is string => typeof x === 'string') : []
+  } catch { return [] }
+}
+export function GlobalNewsroom() {
+  const [channels, setChannels] = useState<BroadcastChannel[]>(fallbackChannels)
+  const [directoryError, setDirectoryError] = useState('')
+  const [favorites, setFavorites] = useState<string[]>(readFavorites)
+  const [onlyFavorites, setOnlyFavorites] = useState(false)
+  const [link, setLink] = useState('')
+  const [broadcast, setBroadcast] = useState<ResolvedBroadcast | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    getBroadcastChannels().then(data => { if (active) setChannels(data.channels) })
+      .catch(() => { if (active) setDirectoryError('Using the local broadcaster directory; server discovery unavailable.') })
+    return () => { active = false }
+  }, [])
+  const toggleFavorite = (id: string) => {
+    setFavorites(previous => {
+      const next = previous.includes(id) ? previous.filter(x => x !== id) : [...previous,id]
+      try { localStorage.setItem(STORAGE_KEY,JSON.stringify(next)) } catch { /* optional personalization */ }
+      return next
+    })
+  }
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true); setError(''); setBroadcast(null); setPlaying(false)
+    try { setBroadcast(await resolveBroadcast(link.trim())) }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to verify this YouTube video.') }
+    finally { setBusy(false) }
+  }
+  return <main className="newsroom-workspace">
+    <header className="newsroom-hero">
+      <div><small>GLOBAL INTELLIGENCE / MEDIA MONITORING</small><h1>Global Newsroom</h1>
+        <p>Connect to broadcaster channels and inspect operator-selected YouTube streams. Publisher content is not verified event intelligence.</p></div>
+      <span className="newsroom-standby"><RadioTower size={16}/> BROADCAST MONITOR · OPERATOR CONTROLLED</span>
+    </header>
+    <div className="newsroom-layout">
+      <section className="newsroom-main" aria-label="Broadcast viewer">
+        <div className="newsroom-section-heading"><div><small>01 / BROADCAST VIEWER</small><h2>Signal window</h2></div><span>{broadcast ? broadcast.live_state.replaceAll('_',' ') : 'NO STREAM SELECTED'}</span></div>
+        <div className="newsroom-player">
+          {broadcast && playing ? <iframe title={`YouTube broadcast: ${broadcast.title}`} src={broadcast.embed_url} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /> :
+            <div className="newsroom-player-idle"><Tv size={46} strokeWidth={1}/><strong>{broadcast ? broadcast.title : 'AWAITING VERIFIED VIDEO LINK'}</strong>
+              <p>{broadcast ? 'Metadata was confirmed. Playback begins only when you choose to open it.' : 'Choose a broadcaster below, find a watch/live URL on YouTube, and paste that specific video URL here.'}</p>
+              {broadcast && <button type="button" className="newsroom-play" onClick={() => setPlaying(true)}><Play size={16}/> START PLAYER</button>}</div>}
+        </div>
+        {broadcast && <div className="newsroom-meta"><div><b>{broadcast.publisher}</b><span>{broadcast.title}</span><small>METADATA CHECKED · {new Date(broadcast.metadata_checked_at).toLocaleString()}</small><small>STREAM STATUS · {broadcast.live_state.replaceAll('_',' ')}{broadcast.live_checked_at ? ' · YouTube Data API confirmed' : ' · live status not confirmed'}</small></div><a href={broadcast.watch_url} target="_blank" rel="noopener noreferrer">OPEN ON YOUTUBE <ExternalLink size={14}/></a></div>}
+        <form className="newsroom-link-form" onSubmit={event => void submit(event)}>
+          <label htmlFor="newsroom-url">YOUTUBE VIDEO OR LIVE WATCH LINK</label>
+          <div><input id="newsroom-url" type="url" placeholder="https://www.youtube.com/watch?v=..." value={link} onChange={event => setLink(event.target.value)} required minLength={20}/><button type="submit" disabled={busy}>{busy ? 'CHECKING…' : 'VERIFY & LOAD →'}</button></div>
+          <p>Paste a specific video link, not a channel home page. YouTube must confirm the video is embeddable. A playable video does not automatically mean a live broadcast.</p>
+          {error && <p role="alert" className="newsroom-error">{error}</p>}
+        </form>
+      </section>
+      <aside className="newsroom-right" aria-label="Broadcaster directory">
+        <div className="newsroom-section-heading"><div><small>02 / CURATED DIRECTORY</small><h2>Global channels</h2></div><ShieldCheck size={19}/></div>
+        <p className="newsroom-directory-note">External broadcaster channel links for discovery. Availability, authenticity and live status are not continuously verified.</p>
+        {directoryError && <p className="newsroom-warning" role="status">{directoryError}</p>}
+        <label className="newsroom-only-favs"><input type="checkbox" checked={onlyFavorites} onChange={e=>setOnlyFavorites(e.target.checked)}/> SHOW FAVORITES ONLY</label>
+        <div className="newsroom-channels">
+          {channels.filter(ch=>!onlyFavorites||favorites.includes(ch.id)).map(ch=><article className="newsroom-channel" key={ch.id}>
+            <div><strong>{ch.name}</strong><small>{ch.region} · {ch.language}</small><small>LIVE STATUS · NOT CHECKED</small></div>
+            <div><button type="button" className="newsroom-favorite" aria-label={favorites.includes(ch.id)?`Remove ${ch.name} from favorites`:`Favorite ${ch.name}`} onClick={()=>toggleFavorite(ch.id)}>{favorites.includes(ch.id)?'★':'☆'}</button>
+              <a href={ch.live_page_url} target="_blank" rel="noopener noreferrer" aria-label={`Discover ${ch.name} live channel on YouTube`}>FIND FEED ↗</a></div>
+          </article>)}
+          {onlyFavorites && channels.every(ch=>!favorites.includes(ch.id)) && <p>No favorites saved yet. Use the star beside a channel to add one.</p>}
+        </div>
+      </aside>
+    </div>
+    <footer className="newsroom-truth"><Search size={15}/> LIVE COVERAGE means video broadcast; a stream is only confirmed live when an official provider check returns LIVE. This module never treats broadcasts as independently verified event evidence.</footer>
+  </main>
+}
