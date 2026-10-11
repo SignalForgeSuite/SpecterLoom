@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ExternalLink, Play, RadioTower, Search, ShieldCheck, Tv, X } from 'lucide-react'
+import { ExternalLink, Play, RadioTower, Search, ShieldCheck, Tv } from 'lucide-react'
 import { getBroadcastChannels, resolveBroadcast, type BroadcastChannel, type ResolvedBroadcast } from '../api'
 
 const fallbackChannels: BroadcastChannel[] = [
