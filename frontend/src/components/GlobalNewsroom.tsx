@@ -12,6 +12,10 @@ const fallbackChannels: BroadcastChannel[] = [
   { id:'nasa', name:'NASA Live',region:'Space / Global',language:'English',channel_url:'https://www.youtube.com/@NASA',live_page_url:'https://www.youtube.com/@NASA/live',broadcast_state:'NOT_CHECKED' },
   { id:'bbc', name:'BBC News',region:'UK / Global',language:'English',channel_url:'https://www.youtube.com/@BBCNews',live_page_url:'https://www.youtube.com/@BBCNews/live',broadcast_state:'NOT_CHECKED' },
   { id:'arte', name:'ARTE.tv Documentary',region:'Europe / Global',language:'Multilingual',channel_url:'https://www.youtube.com/@artetvdocumentary',live_page_url:'https://www.youtube.com/@artetvdocumentary/live',broadcast_state:'NOT_CHECKED' },
+  { id:'fox5ny', name:'Fox 5 New York CCTV',region:'New York / USA',language:'English',channel_url:'https://www.youtube.com/@fox5newyork',live_page_url:'https://www.youtube.com/@fox5newyork/live',broadcast_state:'NOT_CHECKED' },
+  { id:'un', name:'United Nations',region:'Global',language:'Multilingual',channel_url:'https://www.youtube.com/@unitednations',live_page_url:'https://www.youtube.com/@unitednations/live',broadcast_state:'NOT_CHECKED' },
+  { id:'surfline', name:'Surfline',region:'Coastal / Global',language:'English',channel_url:'https://www.youtube.com/@surfline',live_page_url:'https://www.youtube.com/@surfline/live',broadcast_state:'NOT_CHECKED' },
+  { id:'streamtime', name:'StreamTime Live',region:'Global',language:'English',channel_url:'https://www.youtube.com/@streamtimelive',live_page_url:'https://www.youtube.com/@streamtimelive/live',broadcast_state:'NOT_CHECKED' },
 ]
 const STORAGE_KEY = 'specterloom.newsroom.favorites.v1'
 const PRESETS_KEY = 'specterloom.newsroom.presets.v1'
