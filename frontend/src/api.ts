@@ -286,3 +286,9 @@ export async function deleteSharedBroadcastPreset(channelId: string): Promise<vo
   })
   if (!response.ok) throw new Error(`Shared channel removal failed (${response.status})`)
 }
+
+
+export interface AtlasPoint { id: string; type: 'traffic'|'alpr'; name: string; lat: number; lon: number; source: string; source_url: string; viewer_url: string | null; access: string; manufacturer: string | null; confidence: string; retrieved_at: string }
+export interface AtlasSource { type: string; status: string; count: number; viewer_url?: string }
+export interface AtlasResponse { locations: AtlasPoint[]; sources: AtlasSource[]; retrieved_at: string; coverage: string; disclaimer: string }
+export function getCameraAtlas(traffic=true, alpr=true): Promise<AtlasResponse> { return get(`/camera-atlas/locations?traffic=${traffic}&alpr=${alpr}`) }
