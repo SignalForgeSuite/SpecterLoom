@@ -735,3 +735,41 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
 .newsroom-import-box p{font-size:11px;line-height:1.55;color:#adbdc5;}
 .newsroom-import-box textarea{display:block;box-sizing:border-box;width:100%;margin:8px 0;padding:10px;background:#04131b;color:#e8f8fb;border:1px solid #5f98a5;border-radius:6px;font-size:12px;}
 .newsroom-import-box button{padding:9px 13px;background:#226777;border:1px solid #87cbd7;border-radius:6px;color:#fff;font-weight:800;cursor:pointer;}
+
+
+/* Camera Atlas v0.1 - dark operations workspace */
+.camera-atlas{padding:20px 22px 32px;color:#dceef1;min-width:0}
+.camera-atlas-header{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:16px}
+.camera-atlas-header small,.camera-atlas-panel>small{font-size:10px;letter-spacing:.13em;font-weight:800;color:#84cad4}
+.camera-atlas-header h1{font-size:29px;line-height:1.2;margin:5px 0 8px;color:#f2fbfc}
+.camera-atlas-header p{max-width:800px;color:#b8cdd4;font-size:13px;line-height:1.55}
+.camera-atlas button{cursor:pointer}
+.camera-atlas-header button{display:flex;gap:8px;align-items:center;background:#163c4b;color:#e3f6f9;border:1px solid #7db6c2;border-radius:8px;padding:11px 15px;font-weight:800;font-size:11px}
+.camera-atlas-filters{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:15px;color:#d0e6eb}
+.camera-atlas-filters label,.camera-atlas-filters>span{display:flex;gap:8px;align-items:center;border:1px solid #385967;background:#102733;padding:10px 12px;border-radius:8px;font-size:12px}
+.camera-atlas-filters input{accent-color:#6ac3ce}
+.camera-atlas-body{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:15px}
+.camera-atlas-map-frame{border:1px solid #466977;border-radius:12px;overflow:hidden;background:#0b1b25}
+.camera-atlas-map{height:min(68vh,680px);min-height:440px;position:relative;overflow:hidden;background:#152731}
+.camera-atlas-tile{position:absolute;width:256px;height:256px;max-width:none;user-select:none;pointer-events:none}
+.camera-atlas-pin{position:absolute;z-index:2;transform:translate(-50%,-50%);display:grid;place-items:center;width:29px;height:29px;padding:0;border:2px solid #bceff3;border-radius:100%;background:#135765;color:#fff;font-size:11px;font-weight:900;box-shadow:0 2px 11px #03141be8}
+.camera-atlas-pin.alpr{background:#a4503e;border-color:#ffe0ba}
+.camera-atlas-pin.selected{outline:3px solid #e4ffff;outline-offset:3px;z-index:4}
+.camera-atlas-zoom{position:absolute;right:12px;top:12px;z-index:5;display:grid;grid-template-columns:repeat(3,33px);gap:4px;background:#091d29e8;padding:7px;border:1px solid #759ba6;border-radius:8px}
+.camera-atlas-zoom button{background:#214656;border:1px solid #6ca5ae;border-radius:4px;color:white;font-size:20px;min-height:32px}
+.camera-atlas-zoom button:nth-child(-n+2){grid-column:span 1}
+.camera-atlas-attribution{position:absolute;bottom:0;right:0;font-size:10px;background:#ffffffed;color:#233c42;padding:4px 9px}
+.camera-atlas-inspector{display:flex;flex-direction:column;gap:12px;min-width:0}
+.camera-atlas-panel{border:1px solid #385e6c;border-radius:10px;background:#102632;padding:15px;min-width:0}
+.camera-atlas-panel h2{font-size:18px;margin:8px 0 10px;overflow-wrap:anywhere}
+.camera-atlas-panel p{font-size:12px;color:#bad0d6;line-height:1.55;display:block;margin:8px 0}
+.camera-atlas-panel p svg{display:inline;vertical-align:middle}
+.camera-atlas-panel a{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #31505a;padding:11px 0;color:#a5e4ee;font-size:11px;font-weight:800;text-decoration:none}
+.camera-atlas-panel a small{display:block;color:#bacbd1;font-size:9px;margin-top:4px}
+.camera-atlas-source-state div{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #30515e;padding:9px 0;font-size:10px}
+.camera-atlas-source-state strong{font-size:10px}
+.camera-atlas-error{color:#ffafaf!important}
+.camera-atlas-footer{font-size:11px;color:#a9bec8;margin-top:13px;line-height:1.5}
+.camera-atlas button:focus-visible,.camera-atlas a:focus-visible{outline:3px solid #bcffff;outline-offset:3px}
+@media(max-width:1050px){.camera-atlas-body{grid-template-columns:1fr}.camera-atlas-map{height:520px}}
+@media(max-width:600px){.camera-atlas{padding:13px}.camera-atlas-header{align-items:flex-start;flex-direction:column}.camera-atlas-map{min-height:365px;height:55vh}}
