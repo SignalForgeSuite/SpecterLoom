@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
 import { Camera, CloudSun, ExternalLink, MapPin, RefreshCw, ShieldCheck } from 'lucide-react'
 import { getCameraAtlas, type AtlasPoint, type AtlasResponse } from '../api'
 
@@ -64,17 +64,17 @@ export function CameraAtlas() {
     setViewport(old=>({...old,lat:clamp(lat,32.28,33.40),lon:clamp(lon,-98.32,-96.20)}))
   }
   const changeZoom = (delta: number) => setViewport(s => ({ ...s, zoom: clamp(s.zoom + delta, 7, 13) }))
-  const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
     event.preventDefault()
     if (event.deltaY) changeZoom(event.deltaY < 0 ? 1 : -1)
   }
-  const beginDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+  const beginDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || (event.target as HTMLElement).closest('button,a')) return
     drag.current = { x: event.clientX, y: event.clientY, lat: viewport.lat, lon: viewport.lon, pointerId: event.pointerId }
     event.currentTarget.setPointerCapture(event.pointerId)
     setDragging(true)
   }
-  const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+  const moveDrag = (event: PointerEvent<HTMLDivElement>) => {
     const start = drag.current
     if (!start || event.pointerId !== start.pointerId) return
     const [x, y] = mercator(start.lat, start.lon, viewport.zoom)
@@ -83,7 +83,7 @@ export function CameraAtlas() {
     const n = Math.PI - 2 * Math.PI * ny / scale
     setViewport(v => ({ ...v, lon: clamp(nx / scale * 360 - 180, -98.32, -96.20), lat: clamp(180 / Math.PI * Math.atan(Math.sinh(n)), 32.28, 33.40) }))
   }
-  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+  const endDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointerId === event.pointerId) {
       drag.current = null
       setDragging(false)
