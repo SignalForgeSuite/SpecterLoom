@@ -10,7 +10,7 @@ from ..models import User
 
 router = APIRouter(prefix="/camera-atlas", tags=["camera-atlas"], dependencies=[Depends(current_user)])
 TXDOT = "https://maps.txdot.gov/createags/rest/services/Hosted/CCTV_Point/FeatureServer/3"
-OVERPASS = "https://overpass.kumi.systems/api/interpreter"
+OVERPASS = "https://overpass-api.de/api/interpreter"
 # Bounded Fort Worth / Hurst / Dallas demonstration extent.
 BBOX = (32.40, -98.15, 33.30, -96.40)
 
@@ -56,7 +56,7 @@ async def list_camera_locations(
                 sources.append({"type": "traffic", "status": "UNAVAILABLE", "count": 0})
         if alpr:
             # Public OSM node metadata only. Never infer private feeds, plate records, or manufacturer.
-            query = '[out:json][timeout:16];node["man_made"="surveillance"]["surveillance:type"~"^(ALPR|ANPR)$",i](32.40,-98.15,33.30,-96.40);out body 250;'
+            query = '[out:json][timeout:16];(node["man_made"="surveillance"]["surveillance:type"~"^(ALPR|ANPR)$",i](32.40,-98.15,33.30,-96.40);node["man_made"="surveillance"]["camera:type"~"ALPR",i](32.40,-98.15,33.30,-96.40););out body 250;'
             try:
                 response = await client.post(OVERPASS, data={"data": query}, timeout=19)
                 response.raise_for_status()
