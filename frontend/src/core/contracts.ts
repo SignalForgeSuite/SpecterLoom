@@ -1,4 +1,4 @@
-export type ModuleId = 'home' | 'investigation' | 'monitor' | 'timeline' | 'global-context' | 'newsroom' | 'sources' | 'alerts' | 'field' | 'research' | 'settings'
+export type ModuleId = 'home' | 'investigation' | 'monitor' | 'timeline' | 'global-context' | 'newsroom' | 'camera-atlas' | 'sources' | 'alerts' | 'field' | 'research' | 'settings'
 export type SystemState = 'ONLINE' | 'DEGRADED' | 'OFFLINE'
 export type FeedHealthState = 'HEALTHY' | 'DEGRADED' | 'OFFLINE' | 'UNKNOWN'
 export type FreshnessState = 'LIVE' | 'RECENT' | 'STALE' | 'UNKNOWN' | 'OFFLINE_CACHE'
