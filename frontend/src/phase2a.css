@@ -773,3 +773,17 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
 .camera-atlas button:focus-visible,.camera-atlas a:focus-visible{outline:3px solid #bcffff;outline-offset:3px}
 @media(max-width:1050px){.camera-atlas-body{grid-template-columns:1fr}.camera-atlas-map{height:520px}}
 @media(max-width:600px){.camera-atlas{padding:13px}.camera-atlas-header{align-items:flex-start;flex-direction:column}.camera-atlas-map{min-height:365px;height:55vh}}
+
+
+/* Camera Atlas usability pass: actual pointer controls and linked weather catalog */
+.camera-atlas-map{cursor:grab;touch-action:none;user-select:none}
+.camera-atlas-map.is-dragging{cursor:grabbing}
+.camera-atlas-map .camera-atlas-pin,.camera-atlas-map button,.camera-atlas-map select{touch-action:manipulation}
+.camera-atlas-filters .camera-atlas-weather-link{display:flex;gap:8px;align-items:center;border:1px solid #527d8b;background:#143543;padding:10px 12px;border-radius:8px;color:#c7eef3;font-size:12px;text-decoration:none}
+.camera-atlas-weather-link:hover{background:#21516a}
+.camera-atlas-map-style{position:absolute;top:12px;left:12px;z-index:5;background:#081b27e8;border:1px solid #759ba6;padding:8px;border-radius:8px;display:flex;flex-direction:column;gap:6px;min-width:137px}
+.camera-atlas-map-style label{font-size:10px;font-weight:800;color:#badce3;letter-spacing:.08em}
+.camera-atlas-map-style select{background:#183a49;color:#fff;border:1px solid #6dabb8;padding:7px;border-radius:5px;font-size:12px;min-height:33px}
+.camera-atlas-map-style button{background:#193e4d;color:#e9fbff;border:1px solid #548a99;font-size:10px;font-weight:800;border-radius:5px;padding:8px}
+.camera-atlas-map-style button:hover{background:#276479}
+.camera-atlas-map-style button:focus-visible,.camera-atlas-map-style select:focus-visible{outline:3px solid #bceff3;outline-offset:2px}
