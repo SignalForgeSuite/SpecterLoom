@@ -2,15 +2,21 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import base64
+import re
 
 import httpx
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi.responses import Response
 from ..api.auth import current_user
 from ..models import User
 
 router = APIRouter(prefix="/camera-atlas", tags=["camera-atlas"], dependencies=[Depends(current_user)])
 TXDOT = "https://maps.txdot.gov/createags/rest/services/Hosted/CCTV_Point/FeatureServer/3"
 OVERPASS = "https://overpass-api.de/api/interpreter"
+TXDOT_ITS = "https://its.txdot.gov/its/DistrictIts"
+DISTRICTS = ("FTW", "DAL")
+ICD_ID = re.compile(r"^[a-zA-Z0-9_.-]{1,110}$")
 # Bounded Fort Worth / Hurst / Dallas demonstration extent.
 BBOX = (32.40, -98.15, 33.30, -96.40)
 
@@ -26,34 +32,82 @@ async def list_camera_locations(
     sources: list[dict] = []
     async with httpx.AsyncClient(timeout=httpx.Timeout(14, connect=5), follow_redirects=False) as client:
         if traffic:
-            try:
-                response = await client.get(TXDOT + "/query", params={
-                    "where": "1=1", "geometry": "-98.15,32.40,-96.40,33.30",
-                    "geometryType": "esriGeometryEnvelope", "spatialRel": "esriSpatialRelIntersects",
-                    "inSR": "4326", "outSR": "4326", "outFields": "objectid,highway,name,latitude,longitude",
-                    "returnGeometry": "true", "resultRecordCount": 300, "f": "geojson",
-                })
-                response.raise_for_status()
-                payload = response.json()
-                if not isinstance(payload.get("features"), list):
-                    raise ValueError("Provider returned no feature array")
-                for feature in payload["features"][:300]:
-                    p = feature.get("properties") or {}
-                    coords = (feature.get("geometry") or {}).get("coordinates") or []
-                    if len(coords) < 2: continue
-                    lon, lat = coords[:2]
-                    if not (BBOX[0] <= lat <= BBOX[2] and BBOX[1] <= lon <= BBOX[3]): continue
-                    points.append({
-                        "id": "txdot:" + str(p.get("objectid") or len(points)),
-                        "type": "traffic", "name": str(p.get("name") or p.get("highway") or "TxDOT camera")[:120],
-                        "lat": lat, "lon": lon, "source": "Texas Department of Transportation",
-                        "source_url": TXDOT, "viewer_url": "https://www.txdot.gov/discover/live-traffic-cameras.html",
-                        "access": "OFFICIAL_VIEWER", "manufacturer": None,
-                        "confidence": "PROVIDER_REPORTED", "retrieved_at": checked_at,
+            # Public TxDOT ITS district catalogs provide camera IDs required for
+            # official snapshots. No anonymous proxying of arbitrary URLs or IPs.
+            online_count = 0
+            for district in DISTRICTS:
+                try:
+                    catalog = await client.get(
+                        TXDOT_ITS + "/GetCctvStatusListByDistrict",
+                        params={"districtCode": district}, timeout=11,
+                    )
+                    catalog.raise_for_status()
+                    groupings = catalog.json().get("roadwayCctvStatuses") or {}
+                    if not isinstance(groupings, dict):
+                        raise ValueError("Invalid district catalog")
+                    seen: set[str] = set()
+                    for rows in groupings.values():
+                        for row in rows or []:
+                            if not isinstance(row, dict) or row.get("statusDescription") != "Device Online":
+                                continue
+                            icd = str(row.get("icd_Id") or "").strip()
+                            lat, lon = row.get("latitude"), row.get("longitude")
+                            if not ICD_ID.fullmatch(icd) or icd in seen:
+                                continue
+                            if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+                                continue
+                            if not (BBOX[0] <= lat <= BBOX[2] and BBOX[1] <= lon <= BBOX[3]):
+                                continue
+                            seen.add(icd)
+                            points.append({
+                                "id": "its:" + district + ":" + icd,
+                                "type": "traffic",
+                                "name": str(row.get("name") or icd)[:120],
+                                "lat": lat, "lon": lon,
+                                "source": "TxDOT ITS · " + district,
+                                "source_url": "https://its.txdot.gov/",
+                                "viewer_url": "https://www.txdot.gov/discover/live-traffic-cameras.html",
+                                "access": "PUBLIC_SNAPSHOT", "manufacturer": None,
+                                "confidence": "PROVIDER_REPORTED",
+                                "retrieved_at": checked_at,
+                                "snapshot_district": district,
+                                "snapshot_icd_id": icd,
+                            })
+                            online_count += 1
+                except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+                    continue
+            if online_count:
+                sources.append({"type": "traffic", "status": "AVAILABLE_SNAPSHOTS", "count": online_count})
+            else:
+                # Geographic location records are still useful if ITS is unreachable.
+                try:
+                    response = await client.get(TXDOT + "/query", params={
+                        "where": "1=1", "geometry": "-98.15,32.40,-96.40,33.30",
+                        "geometryType": "esriGeometryEnvelope", "spatialRel": "esriSpatialRelIntersects",
+                        "inSR": "4326", "outSR": "4326", "outFields": "objectid,highway,name,latitude,longitude",
+                        "returnGeometry": "true", "resultRecordCount": 300, "f": "geojson",
                     })
-                sources.append({"type": "traffic", "status": "AVAILABLE", "count": sum(x["type"] == "traffic" for x in points)})
-            except (httpx.HTTPError, ValueError, TypeError, KeyError):
-                sources.append({"type": "traffic", "status": "UNAVAILABLE", "count": 0})
+                    response.raise_for_status()
+                    payload = response.json()
+                    if not isinstance(payload.get("features"), list):
+                        raise ValueError("Provider returned no feature array")
+                    for feature in payload["features"][:300]:
+                        p = feature.get("properties") or {}
+                        coords = (feature.get("geometry") or {}).get("coordinates") or []
+                        if len(coords) < 2: continue
+                        lon, lat = coords[:2]
+                        if not (BBOX[0] <= lat <= BBOX[2] and BBOX[1] <= lon <= BBOX[3]): continue
+                        points.append({
+                            "id": "txdot:" + str(p.get("objectid") or len(points)),
+                            "type": "traffic", "name": str(p.get("name") or p.get("highway") or "TxDOT camera")[:120],
+                            "lat": lat, "lon": lon, "source": "Texas Department of Transportation",
+                            "source_url": TXDOT, "viewer_url": "https://www.txdot.gov/discover/live-traffic-cameras.html",
+                            "access": "OFFICIAL_VIEWER", "manufacturer": None,
+                            "confidence": "PROVIDER_REPORTED", "retrieved_at": checked_at,
+                        })
+                    sources.append({"type": "traffic", "status": "AVAILABLE", "count": sum(x["type"] == "traffic" for x in points)})
+                except (httpx.HTTPError, ValueError, TypeError, KeyError):
+                    sources.append({"type": "traffic", "status": "UNAVAILABLE", "count": 0})
         if alpr:
             # Public OSM node metadata only. Never infer private feeds, plate records, or manufacturer.
             query = '[out:json][timeout:16];(node["man_made"="surveillance"]["surveillance:type"~"^(ALPR|ANPR)$",i](32.40,-98.15,33.30,-96.40);node["man_made"="surveillance"]["camera:type"~"ALPR",i](32.40,-98.15,33.30,-96.40););out body 250;'
@@ -85,3 +139,43 @@ async def list_camera_locations(
     return {"locations": points, "sources": sources, "retrieved_at": checked_at,
             "coverage": "North Texas pilot, bounded geographic extent. Coverage is incomplete.",
             "disclaimer": "Traffic pins are camera locations, not embeddable video URLs. OSM ALPR locations are unverified community reports and have no playable feed."}
+
+
+@router.get("/snapshot/{district}/{icd_id}")
+async def official_snapshot(
+    district: str, icd_id: str,
+    _user: User = Depends(current_user),
+) -> Response:
+    """Bounded official TxDOT still, never an arbitrary camera/IP fetch."""
+    if district not in DISTRICTS or not ICD_ID.fullmatch(icd_id):
+        raise HTTPException(status_code=404, detail="Unknown camera identifier")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(12, connect=4), follow_redirects=False) as client:
+            # Verify the ID belongs to an online official district camera.
+            catalog = await client.get(TXDOT_ITS + "/GetCctvStatusListByDistrict", params={"districtCode": district})
+            catalog.raise_for_status()
+            groups = catalog.json().get("roadwayCctvStatuses") or {}
+            valid = any(
+                isinstance(row, dict) and row.get("statusDescription") == "Device Online"
+                and str(row.get("icd_Id") or "").strip() == icd_id
+                for rows in groups.values() for row in (rows or [])
+            )
+            if not valid:
+                raise HTTPException(status_code=404, detail="Official online camera not found")
+            result = await client.get(TXDOT_ITS + "/GetCctvSnapshotByIcdId",
+                params={"icdId": icd_id, "districtCode": district})
+            result.raise_for_status()
+            payload = result.json()
+            encoded = payload.get("snippet") if isinstance(payload, dict) else None
+            if not isinstance(encoded, str) or len(encoded) > 6_000_000:
+                raise ValueError("No valid camera image")
+            frame = base64.b64decode(encoded, validate=True)
+            if len(frame) > 4_500_000 or not frame.startswith(b"\\xff\\xd8"):
+                raise ValueError("Invalid JPEG frame")
+            return Response(content=frame, media_type="image/jpeg",
+                headers={"Cache-Control": "private, max-age=45",
+                         "X-Content-Type-Options": "nosniff"})
+    except HTTPException:
+        raise
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise HTTPException(status_code=503, detail="TxDOT snapshot temporarily unavailable") from exc
