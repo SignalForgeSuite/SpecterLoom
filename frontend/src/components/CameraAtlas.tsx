@@ -31,6 +31,8 @@ export function CameraAtlas() {
   const [mapHeight, setMapHeight] = useState(480)
   const drag = useRef<{ x: number; y: number; lat: number; lon: number; pointerId: number } | null>(null)
   const [dragging, setDragging] = useState(false)
+  const touchPointers = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null)
   const [mapStyle, setMapStyle] = useState<'street'|'topographic'>('street')
   useEffect(() => {
     const el = document.getElementById('atlas-map')
@@ -90,13 +92,41 @@ export function CameraAtlas() {
     event.preventDefault()
     if (event.deltaY) changeZoom(event.deltaY < 0 ? 1 : -1)
   }
+  const separation = () => {
+    const values = [...touchPointers.current.values()]
+    if (values.length < 2) return 0
+    return Math.hypot(values[0].x - values[1].x, values[0].y - values[1].y)
+  }
   const beginDrag = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest('button,a')) return
+    if ((event.target as HTMLElement).closest('button,a,select')) return
+    if (event.pointerType === 'touch') {
+      touchPointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      event.currentTarget.setPointerCapture(event.pointerId)
+      if (touchPointers.current.size === 2) {
+        drag.current = null
+        pinch.current = { distance: separation(), zoom: viewport.zoom }
+        setDragging(false)
+        return
+      }
+      if (touchPointers.current.size > 2) return
+    } else if (event.button !== 0) return
+    if (pinch.current) return
     drag.current = { x: event.clientX, y: event.clientY, lat: viewport.lat, lon: viewport.lon, pointerId: event.pointerId }
-    event.currentTarget.setPointerCapture(event.pointerId)
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId)
     setDragging(true)
   }
   const moveDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch' && touchPointers.current.has(event.pointerId)) {
+      touchPointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (pinch.current && touchPointers.current.size >= 2) {
+        const nextDistance = separation()
+        if (pinch.current.distance > 1 && nextDistance > 1) {
+          const nextZoom = clamp(Math.round(pinch.current.zoom + Math.log2(nextDistance / pinch.current.distance) * 1.5), 7, 13)
+          setViewport(v => nextZoom === v.zoom ? v : { ...v, zoom: nextZoom })
+        }
+        return
+      }
+    }
     const start = drag.current
     if (!start || event.pointerId !== start.pointerId) return
     const [x, y] = mercator(start.lat, start.lon, viewport.zoom)
@@ -106,11 +136,24 @@ export function CameraAtlas() {
     setViewport(v => ({ ...v, lon: clamp(nx / scale * 360 - 180, -98.32, -96.20), lat: clamp(180 / Math.PI * Math.atan(Math.sinh(n)), 32.28, 33.40) }))
   }
   const endDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch') {
+      touchPointers.current.delete(event.pointerId)
+      if (pinch.current) {
+        pinch.current = null
+        // A remaining touch starts a fresh one-finger pan without jumping.
+        const remaining = [...touchPointers.current.entries()][0]
+        if (remaining) {
+          const [id, point] = remaining
+          drag.current = { x: point.x, y: point.y, lat: viewport.lat, lon: viewport.lon, pointerId: id }
+          setDragging(true)
+        }
+      }
+    }
     if (drag.current?.pointerId === event.pointerId) {
       drag.current = null
       setDragging(false)
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
     }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }
   const statuses = data?.sources ?? []
   return <main className="camera-atlas">
@@ -130,7 +173,7 @@ export function CameraAtlas() {
         </div>
       </section>
       <aside className="camera-atlas-inspector">
-        <div className="camera-atlas-panel"><small>CAMERA LOCATION RECORDS</small><h2>{shown.length} mapped points</h2><p>Mouse: drag to pan, wheel to zoom. Pins open details. The pilot covers the Dallas–Fort Worth area only.</p><p>{data?.coverage ?? 'Awaiting provider responses.'}</p><div className="camera-atlas-source-state">{statuses.map(s=><div key={s.type}><span>{s.type.toUpperCase()}</span><strong>{s.status} · {s.count}</strong></div>)}</div>{error&&<p role="alert" className="camera-atlas-error">{error}</p>}</div>
+        <div className="camera-atlas-panel"><small>CAMERA LOCATION RECORDS</small><h2>{shown.length} mapped points</h2><p>Drag or swipe to pan; pinch on touchscreens or scroll the wheel to zoom. Pins open details. The pilot covers the Dallas–Fort Worth area only.</p><p>{data?.coverage ?? 'Awaiting provider responses.'}</p><div className="camera-atlas-source-state">{statuses.map(s=><div key={s.type}><span>{s.type.toUpperCase()}</span><strong>{s.status} · {s.count}</strong></div>)}</div>{error&&<p role="alert" className="camera-atlas-error">{error}</p>}</div>
         {activePoint?<div className="camera-atlas-panel"><small>{activePoint.type==='alpr'?'COMMUNITY ALPR RECORD':'TXDOT PUBLIC CAMERA RECORD'}</small><h2>{activePoint.name}</h2><p><MapPin size={14}/> {activePoint.lat.toFixed(5)}, {activePoint.lon.toFixed(5)}</p>{activePoint.type === 'traffic' && <div className="camera-atlas-snapshot"><strong>OFFICIAL CAMERA STILL</strong>{stillBusy ? <p>Loading fresh TxDOT image…</p> : stillUrl ? <><img src={stillUrl} alt={'TxDOT public camera still for '+activePoint.name}/><small>Still image retrieved on selection. Not a live video stream.</small></> : <p>{stillError || 'No directly accessible camera image linked to this location. Open the official TxDOT viewer below.'}</p>}</div>}<p><strong>Source:</strong> {activePoint.source}</p><p><strong>Evidence:</strong> {activePoint.confidence.replaceAll('_',' ')}</p><p><strong>Manufacturer:</strong> {activePoint.manufacturer || 'Unknown / not established'}</p><p><strong>Access:</strong> {activePoint.access.replaceAll('_',' ')}</p><p><strong>Retrieved:</strong> {new Date(activePoint.retrieved_at).toLocaleString()}</p><a href={activePoint.source_url} target="_blank" rel="noreferrer">VIEW ORIGINAL SOURCE <ExternalLink size={13}/></a>{activePoint.viewer_url&&<a href={activePoint.viewer_url} target="_blank" rel="noreferrer">OPEN PUBLIC VIEWER <ExternalLink size={13}/></a>}</div>:<div className="camera-atlas-panel"><small>SELECT A MAP PIN</small><p>Choose a traffic or ALPR location to inspect its source, coordinates, access rights and provenance. Public ALPR records are not footage, plate data or government-confirmed inventory.</p></div>}
         <div className="camera-atlas-panel"><small>OFFICIAL AND DOCUMENTATION LINKS</small>{catalog.map(c=><a key={c.id} href={c.url} target="_blank" rel="noreferrer"><span>{c.title}<small>{c.label}</small></span><ExternalLink size={13}/></a>)}</div>
       </aside>
