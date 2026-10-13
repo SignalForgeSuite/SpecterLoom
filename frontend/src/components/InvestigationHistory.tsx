@@ -15,11 +15,11 @@ export function InvestigationHistory({ investigations, loading, openingId, error
     <div className="history-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <aside className="investigation-history" role="dialog" aria-modal="true" aria-labelledby="history-title">
         <header className="history-header">
-          <div><span className="eyebrow">SQLITE // CASE VAULT</span><h2 id="history-title">Investigation History</h2></div>
+          <div><span className="eyebrow">INVESTIGATIONS // CASE VAULT</span><h2 id="history-title">Investigation History</h2></div>
           <button type="button" onClick={onClose} aria-label="Close investigation history">×</button>
         </header>
         <div className="history-content" aria-live="polite">
-          {loading ? <p>Loading persisted investigations...</p> : error ? <p className="history-error" role="alert">{error}</p> : investigations.length === 0 ? <p>No persisted investigations.</p> : (
+          {loading ? <p>Loading persisted investigations...</p> : error ? <p className="history-error" role="alert">{error}</p> : investigations.length === 0 ? <p>No investigations saved in this workspace yet. Create an investigation from a target or preserve an event from Monitor to populate your case history.</p> : (
             <ul className="history-list">
               {investigations.map((investigation) => (
                 <li key={investigation.id}>
