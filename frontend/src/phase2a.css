@@ -793,3 +793,28 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
 .camera-atlas-snapshot strong{display:block;font-size:10px;letter-spacing:.08em;color:#a9dee6;margin-bottom:8px}
 .camera-atlas-snapshot img{display:block;width:100%;height:auto;max-height:260px;object-fit:contain;border-radius:5px;background:#010a0f}
 .camera-atlas-snapshot small{display:block;font-size:10px;line-height:1.5;margin-top:8px;color:#bdd1d7}
+
+
+/* Camera Atlas tablet and phone acceptance baseline. Keep map targets finger-sized. */
+@media (pointer:coarse) {
+  .camera-atlas-map .camera-atlas-pin{min-width:38px;min-height:38px}
+  .camera-atlas-map .camera-atlas-zoom button{min-width:42px;min-height:42px;font-size:23px}
+  .camera-atlas-map .camera-atlas-zoom{grid-template-columns:repeat(3,42px)}
+  .camera-atlas-map-style button,.camera-atlas-map-style select{min-height:44px}
+  .camera-atlas-filters label,.camera-atlas-filters .camera-atlas-weather-link{min-height:44px}
+}
+@media(max-width:900px) {
+  .camera-atlas{padding:12px}
+  .camera-atlas-body{grid-template-columns:minmax(0,1fr)}
+  .camera-atlas-header h1{font-size:25px}
+  .camera-atlas-map{height:52vh;min-height:370px}
+  .camera-atlas-inspector{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));align-items:start}
+}
+@media(max-width:520px) {
+  .camera-atlas-header{flex-direction:column;align-items:stretch}
+  .camera-atlas-header button{justify-content:center;min-height:44px}
+  .camera-atlas-map{height:55vh;min-height:340px}
+  .camera-atlas-zoom{right:6px;top:6px}
+  .camera-atlas-map-style{left:6px;top:6px;min-width:0;max-width:135px}
+  .camera-atlas-attribution{max-width:88%;font-size:9px}
+}
