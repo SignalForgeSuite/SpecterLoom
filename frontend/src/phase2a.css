@@ -787,3 +787,9 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
 .camera-atlas-map-style button{background:#193e4d;color:#e9fbff;border:1px solid #548a99;font-size:10px;font-weight:800;border-radius:5px;padding:8px}
 .camera-atlas-map-style button:hover{background:#276479}
 .camera-atlas-map-style button:focus-visible,.camera-atlas-map-style select:focus-visible{outline:3px solid #bceff3;outline-offset:2px}
+
+
+.camera-atlas-snapshot{margin:13px 0;padding:11px;border:1px solid #547985;border-radius:8px;background:#081d29}
+.camera-atlas-snapshot strong{display:block;font-size:10px;letter-spacing:.08em;color:#a9dee6;margin-bottom:8px}
+.camera-atlas-snapshot img{display:block;width:100%;height:auto;max-height:260px;object-fit:contain;border-radius:5px;background:#010a0f}
+.camera-atlas-snapshot small{display:block;font-size:10px;line-height:1.5;margin-top:8px;color:#bdd1d7}
