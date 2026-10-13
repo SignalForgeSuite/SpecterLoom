@@ -170,7 +170,7 @@ async def official_snapshot(
             if not isinstance(encoded, str) or len(encoded) > 6_000_000:
                 raise ValueError("No valid camera image")
             frame = base64.b64decode(encoded, validate=True)
-            if len(frame) > 4_500_000 or not frame.startswith(b"\\xff\\xd8"):
+            if len(frame) > 4_500_000 or not frame.startswith(bytes.fromhex("ffd8")):
                 raise ValueError("Invalid JPEG frame")
             return Response(content=frame, media_type="image/jpeg",
                 headers={"Cache-Control": "private, max-age=45",
