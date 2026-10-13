@@ -67,10 +67,10 @@ export function CameraAtlas() {
     return () => { active = false; if (ownedUrl) URL.revokeObjectURL(ownedUrl) }
   }, [activePoint?.id])
   const [cx,cy] = mercator(viewport.lat, viewport.lon, viewport.zoom)
-  const startX = Math.floor((cx - mapWidth/2) / TILE)
-  const startY = Math.floor((cy - mapHeight/2) / TILE)
-  const cols = Math.ceil(mapWidth/TILE)+2
-  const rows = Math.ceil(mapHeight/TILE)+2
+  const startX = Math.floor((cx - mapWidth/2) / TILE) - 2
+  const startY = Math.floor((cy - mapHeight/2) / TILE) - 2
+  const cols = Math.ceil(mapWidth/TILE)+6
+  const rows = Math.ceil(mapHeight/TILE)+6
   const tiles: Array<{x:number;y:number;left:number;top:number}> = []
   const maxTile = 2 ** viewport.zoom
   for(let ix=0; ix<cols;ix++) for(let iy=0;iy<rows;iy++){
@@ -118,12 +118,12 @@ export function CameraAtlas() {
     <div className="camera-atlas-filters">
       <label><input type="checkbox" checked={traffic} onChange={e=>setTraffic(e.target.checked)}/> <Camera size={14}/> TxDOT traffic locations</label>
       <label><input type="checkbox" checked={alpr} onChange={e=>setAlpr(e.target.checked)}/> <ShieldCheck size={14}/> OpenStreetMap ALPR documentation</label>
-      <a className="camera-atlas-weather-link" href="https://weathercams.faa.gov/" target="_blank" rel="noopener noreferrer"><CloudSun size={14}/> FAA weather camera map <ExternalLink size={12}/></a>
+      <a className="camera-atlas-weather-link" href="https://weathercams.faa.gov/" target="_blank" rel="noopener noreferrer"><CloudSun size={14}/> OPEN FAA WEATHER MAP (EXTERNAL) <ExternalLink size={12}/></a>
     </div>
     <div className="camera-atlas-body">
       <section className="camera-atlas-map-frame" aria-label="Interactive location map">
         <div id="atlas-map" className={"camera-atlas-map"+(dragging?" is-dragging":"")} role="group" aria-label="Map of North Texas with public-source camera markers" onWheel={handleWheel} onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
-          {tiles.map(t=><img key={t.x+'-'+t.y+'-'+t.left} draggable={false} loading="lazy" alt="" className="camera-atlas-tile" style={{left:t.left,top:t.top}} src={mapStyle === "street" ? `https://tile.openstreetmap.org/${viewport.zoom}/${t.x}/${t.y}.png` : `https://tile.opentopomap.org/${viewport.zoom}/${t.x}/${t.y}.png`}/>)}
+          {tiles.map(t=><img key={mapStyle+'-'+viewport.zoom+'-'+t.x+'-'+t.y} draggable={false} loading="lazy" alt="" className="camera-atlas-tile" style={{left:t.left,top:t.top}} src={mapStyle === "street" ? `https://tile.openstreetmap.org/${viewport.zoom}/${t.x}/${t.y}.png` : `https://tile.opentopomap.org/${viewport.zoom}/${t.x}/${t.y}.png`}/>)}
           {shown.map(p=>{const [x,y]=mercator(p.lat,p.lon,viewport.zoom);const left=x-cx+mapWidth/2,top=y-cy+mapHeight/2;if(left < -20 || left>mapWidth+20 || top < -20 || top>mapHeight+20)return null;return <button key={p.id} type="button" className={'camera-atlas-pin '+p.type+(p.id===selected?' selected':'')} style={{left,top}} title={p.name} aria-label={p.type==='alpr'?'Community ALPR record: '+p.name:'TxDOT camera: '+p.name} onClick={()=>setSelected(p.id)}>{p.type==='traffic'?'T':'A'}</button>})}
           <div className="camera-atlas-map-style"><label htmlFor="camera-basemap">BASEMAP</label><select id="camera-basemap" value={mapStyle} onChange={e=>setMapStyle(e.target.value as "street"|"topographic")}><option value="street">Street</option><option value="topographic">Topographic</option></select><button type="button" onClick={()=>setViewport(initial)}>RESET VIEW</button></div><div className="camera-atlas-zoom"><button aria-label="Zoom in" onClick={()=>setViewport(s=>({...s,zoom:clamp(s.zoom+1,7,13)}))}>+</button><button aria-label="Zoom out" onClick={()=>setViewport(s=>({...s,zoom:clamp(s.zoom-1,7,13)}))}>−</button><button aria-label="Pan north" onClick={()=>pan(0,-150)}>↑</button><button aria-label="Pan west" onClick={()=>pan(-150,0)}>←</button><button aria-label="Pan east" onClick={()=>pan(150,0)}>→</button><button aria-label="Pan south" onClick={()=>pan(0,150)}>↓</button></div>
           <div className="camera-atlas-attribution">© OpenStreetMap contributors · Topographic tiles © OpenTopoMap contributors · source records separately attributed</div>
