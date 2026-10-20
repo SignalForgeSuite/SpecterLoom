@@ -4,12 +4,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from .auth import current_user
 from ..database import get_db
 from ..models import Entity, Investigation
 from ..schemas import CTTransformRequest, CTTransformResponse
 from ..services.ct_adapter import CTAdapter, CTAdapterError, CTRateLimitError, CTSourceUnavailableError, CTTimeoutError, CTValidationError
 
-router = APIRouter(prefix="/investigations", tags=["transforms"])
+router = APIRouter(prefix="/investigations", tags=["transforms"], dependencies=[Depends(current_user)])
 
 def get_ct_adapter() -> CTAdapter:
     return CTAdapter()

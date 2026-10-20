@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from .auth import current_user
 from ..database import get_db
 from ..models import Entity, Investigation
 from ..repositories.entities import list_for_investigation as list_entities
@@ -14,7 +15,7 @@ from ..repositories.relationships import list_for_investigation as list_relation
 from ..schemas import ContactEntityCreate, ContactEntityResponse, DNSTransformResponse, EmailDomainTransformRequest
 from ..services.contact_entities import ContactValidationError, extract_email_domain, ingest_contact
 
-router = APIRouter(prefix="/investigations", tags=["contacts", "transforms"])
+router = APIRouter(prefix="/investigations", tags=["contacts", "transforms"], dependencies=[Depends(current_user)])
 
 
 @router.post("/{investigation_id}/entities/contact", response_model=ContactEntityResponse, status_code=status.HTTP_201_CREATED)

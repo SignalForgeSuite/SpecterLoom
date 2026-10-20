@@ -3,11 +3,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy.orm import Session
 
+from .auth import current_user
 from ..database import get_db
 from ..repositories import investigations
 from ..schemas import InvestigationCreate, InvestigationDetail, InvestigationRead, InvestigationUpdate
 
-router = APIRouter(prefix="/investigations", tags=["investigations"])
+router = APIRouter(prefix="/investigations", tags=["investigations"], dependencies=[Depends(current_user)])
 DatabaseSession = Annotated[Session, Depends(get_db)]
 
 
