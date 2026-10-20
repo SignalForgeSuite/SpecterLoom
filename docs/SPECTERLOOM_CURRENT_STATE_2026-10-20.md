@@ -155,4 +155,9 @@ Work stops when the active session ends; no background monitoring or scheduled n
 - Preview CI PASS: https://github.com/SignalForgeSuite/SpecterLoom/actions/runs/39504987005
 - Isolated main-based security candidate CI PASS: https://github.com/SignalForgeSuite/SpecterLoom/actions/runs/39505026655
 - Final read-only counts unchanged: 0 investigations, 13 presets, 1,790 observations.
-- Owner approval requested only for Production release of draft PR #96. Production remains beff7c2.
+- PR #96 is NOT release-ready: its separate Vercel Preview failed resource provisioning despite passing code CI. Production remains beff7c2.
+
+## Provisioning blocker discovered at final release check
+The isolated security branch's Vercel deployment dpl_AzzM6rs29KNLnFxyvHDauzN7tTsJ failed with BUILD_FAILED / Resource provisioning failed, before any build events were returned. GitHub frontend/backend jobs passed, but the overall Vercel status is failure. Do not equate code CI with a successful release candidate deployment.
+Neon directly reports free_v3 and branches_limit = 10; the project already had 10 branches at audit. This is strong evidence of a capacity blocker for a new automatically provisioned Preview branch, but the Vercel error did not explicitly identify Neon, so the causal attribution remains an inference.
+No database branch was deleted and no paid tier was enabled. Resolve provisioning before requesting Production release approval. Any retirement of an old Preview database requires explicit owner approval after reviewing and preserving its data; no candidate has yet been approved for deletion. The active development branch deployed successfully using its existing Preview resources.
