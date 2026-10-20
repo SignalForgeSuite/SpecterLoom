@@ -74,6 +74,7 @@ def test_handoff_rejects_missing_records_and_unauthorized_requests(database_path
     create_user(database_path); seed_observation(database_path)
     with make_client(database_path) as client:
         case_id = client.post("/investigations", json={"name": "Case", "target": "Target"}).json()["id"]
+        client.headers.pop("Authorization", None)
         unauthorized = client.post("/monitor/observations/1/handoff", json={"investigation_id": case_id})
         headers = auth_headers(client)
         missing_observation = client.post("/monitor/observations/999/handoff", json={"investigation_id": case_id}, headers=headers)

@@ -6,12 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from .auth import current_user
 from ..database import get_db
 from ..models import Investigation
 from ..schemas import ManualEntityCreate, ManualEntityResponse
 from ..services.manual_entities import ingest_manual_entity
 
-router = APIRouter(prefix="/investigations", tags=["entities"])
+router = APIRouter(prefix="/investigations", tags=["entities"], dependencies=[Depends(current_user)])
 
 
 @router.post("/{investigation_id}/entities", response_model=ManualEntityResponse, status_code=status.HTTP_201_CREATED)
