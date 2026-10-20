@@ -818,3 +818,15 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
   .camera-atlas-map-style{left:6px;top:6px;min-width:0;max-width:135px}
   .camera-atlas-attribution{max-width:88%;font-size:9px}
 }
+
+/* Keep touch controls separated on narrow maps; targets meet the device matrix. */
+@media (pointer:coarse) {
+  .camera-atlas-map .camera-atlas-pin{min-width:44px;min-height:44px}
+  .camera-atlas-map .camera-atlas-zoom button{min-width:44px;min-height:44px}
+  .camera-atlas-map .camera-atlas-zoom{grid-template-columns:repeat(3,44px)}
+}
+@media(max-width:520px) {
+  .camera-atlas-zoom{top:auto;bottom:44px}
+  .camera-atlas-source-state div{flex-wrap:wrap}
+  .camera-atlas-source-state strong{overflow-wrap:anywhere}
+}

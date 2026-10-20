@@ -23,6 +23,7 @@ export function CameraAtlas() {
   const [stillError, setStillError] = useState('')
   const [stillBusy, setStillBusy] = useState(false)
   const [busy, setBusy] = useState(false)
+  const refreshSequence = useRef(0)
   const [traffic, setTraffic] = useState(true)
   const [alpr, setAlpr] = useState(true)
   const [selected, setSelected] = useState<string | null>(null)
@@ -41,12 +42,19 @@ export function CameraAtlas() {
     observer.observe(el); return () => observer.disconnect()
   }, [])
   const refresh = async () => {
+    const sequence = ++refreshSequence.current
     setBusy(true); setError('')
-    try { const result = await getCameraAtlas(traffic, alpr); setData(result); setSelected(null) }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Camera source lookup unavailable') }
-    finally { setBusy(false) }
+    try {
+      const result = await getCameraAtlas(traffic, alpr)
+      if (sequence !== refreshSequence.current) return
+      setData(result); setSelected(null)
+    } catch (cause) {
+      if (sequence === refreshSequence.current) setError(cause instanceof Error ? cause.message : 'Camera source lookup unavailable')
+    } finally {
+      if (sequence === refreshSequence.current) setBusy(false)
+    }
   }
-  useEffect(() => { void refresh() }, [traffic, alpr])
+  useEffect(() => { void refresh(); return () => { refreshSequence.current += 1 } }, [traffic, alpr])
   const shown = useMemo(() => data?.locations.filter(p => (p.type === 'traffic' && traffic) || (p.type === 'alpr' && alpr)) ?? [], [data, traffic, alpr])
   const activePoint = shown.find(p => p.id === selected)
   useEffect(() => {
@@ -173,7 +181,7 @@ export function CameraAtlas() {
         </div>
       </section>
       <aside className="camera-atlas-inspector">
-        <div className="camera-atlas-panel"><small>CAMERA LOCATION RECORDS</small><h2>{shown.length} mapped points</h2><p>Drag or swipe to pan; pinch on touchscreens or scroll the wheel to zoom. Pins open details. The pilot covers the Dallas–Fort Worth area only.</p><p>{data?.coverage ?? 'Awaiting provider responses.'}</p><div className="camera-atlas-source-state">{statuses.map(s=><div key={s.type}><span>{s.type.toUpperCase()}</span><strong>{s.status} · {s.count}</strong></div>)}</div>{error&&<p role="alert" className="camera-atlas-error">{error}</p>}</div>
+        <div className="camera-atlas-panel"><small>CAMERA LOCATION RECORDS</small><h2>{shown.length} mapped points</h2><p>Drag or swipe to pan; pinch on touchscreens or scroll the wheel to zoom. Pins open details. The pilot covers the Dallas–Fort Worth area only.</p><p>{data?.coverage ?? 'Awaiting provider responses.'}</p><div className="camera-atlas-source-state">{statuses.map(s=><div key={s.type}><span>{s.type.toUpperCase()}</span><strong>{s.status.replaceAll('_', ' ')} · {s.count}</strong></div>)}</div>{data && <p>Locations retrieved: {new Date(data.retrieved_at).toLocaleString()}</p>}{error&&<p role="alert" className="camera-atlas-error">{error}{data ? ". Previously loaded locations remain visible; this refresh did not verify their current status." : ""}</p>}</div>
         {activePoint?<div className="camera-atlas-panel"><small>{activePoint.type==='alpr'?'COMMUNITY ALPR RECORD':'TXDOT PUBLIC CAMERA RECORD'}</small><h2>{activePoint.name}</h2><p><MapPin size={14}/> {activePoint.lat.toFixed(5)}, {activePoint.lon.toFixed(5)}</p>{activePoint.type === 'traffic' && <div className="camera-atlas-snapshot"><strong>OFFICIAL CAMERA STILL</strong>{stillBusy ? <p>Loading fresh TxDOT image…</p> : stillUrl ? <><img src={stillUrl} alt={'TxDOT public camera still for '+activePoint.name}/><small>Still image retrieved on selection. Not a live video stream.</small></> : <p>{stillError || 'No directly accessible camera image linked to this location. Open the official TxDOT viewer below.'}</p>}</div>}<p><strong>Source:</strong> {activePoint.source}</p><p><strong>Evidence:</strong> {activePoint.confidence.replaceAll('_',' ')}</p><p><strong>Manufacturer:</strong> {activePoint.manufacturer || 'Unknown / not established'}</p><p><strong>Access:</strong> {activePoint.access.replaceAll('_',' ')}</p><p><strong>Retrieved:</strong> {new Date(activePoint.retrieved_at).toLocaleString()}</p><a href={activePoint.source_url} target="_blank" rel="noreferrer">VIEW ORIGINAL SOURCE <ExternalLink size={13}/></a>{activePoint.viewer_url&&<a href={activePoint.viewer_url} target="_blank" rel="noreferrer">OPEN PUBLIC VIEWER <ExternalLink size={13}/></a>}</div>:<div className="camera-atlas-panel"><small>SELECT A MAP PIN</small><p>Choose a traffic or ALPR location to inspect its source, coordinates, access rights and provenance. Public ALPR records are not footage, plate data or government-confirmed inventory.</p></div>}
         <div className="camera-atlas-panel"><small>OFFICIAL AND DOCUMENTATION LINKS</small>{catalog.map(c=><a key={c.id} href={c.url} target="_blank" rel="noreferrer"><span>{c.title}<small>{c.label}</small></span><ExternalLink size={13}/></a>)}</div>
       </aside>
