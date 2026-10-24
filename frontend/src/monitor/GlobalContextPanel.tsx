@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CountryInsights } from './CountryInsights'
 import { getCountryContext, type CountryContext, type GlobalContextMetric } from '../api'
 
 const LABELS: Record<string, string> = {
@@ -62,6 +63,7 @@ export function GlobalContextPanel() {
         <div><dt>METHOD</dt><dd>{context.provenance.method}</dd></div>
       </dl>
       <a className="source-reference" href={context.source_url} target="_blank" rel="noopener noreferrer">OPEN WORLD BANK SOURCE ↗</a>
+      <CountryInsights context={context} />
     </div>}
   </section>
 }

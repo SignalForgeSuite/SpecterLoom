@@ -55,3 +55,35 @@ async def test_context_fails_clearly_when_all_indicators_fail(monkeypatch):
     monkeypatch.setattr(global_context, "_fetch_indicator", fake_fetch)
     with pytest.raises(global_context.WorldBankContextError, match="did not respond"):
         await global_context.get_country_context("US")
+
+
+@pytest.mark.asyncio
+async def test_country_trend_returns_only_reported_years_in_order(monkeypatch):
+    import httpx
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+        def json(self):
+            return [{}, [
+                {"date": "2023", "value": 120, "country": {"value": "United States"}},
+                {"date": "2025", "value": 140, "country": {"value": "United States"}},
+                {"date": "2024", "value": None, "country": {"value": "United States"}},
+                {"date": "2022", "value": 100, "country": {"value": "United States"}},
+            ]]
+
+    async def fake_get(self, url, params=None):
+        assert "SP.POP.TOTL" in url
+        return FakeResponse()
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    result = await global_context.get_country_trend("us", "population")
+    assert [point["year"] for point in result["points"]] == [2022, 2023, 2025]
+    assert result["truth_semantics"].startswith("HISTORICAL STATISTICAL")
+    assert result["indicator"] == "SP.POP.TOTL"
+
+
+@pytest.mark.asyncio
+async def test_country_trend_rejects_unknown_indicator():
+    with pytest.raises(ValueError, match="Unsupported"):
+        await global_context.get_country_trend("US", "made_up_metric")

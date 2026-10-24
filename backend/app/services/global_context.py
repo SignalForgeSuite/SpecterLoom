@@ -132,3 +132,54 @@ async def get_country_context(country_code: str) -> dict[str, Any]:
         },
         "metrics": metrics,
     }
+
+
+async def get_country_trend(country_code: str, metric_key: str) -> dict[str, Any]:
+    """One World Bank indicator, chronological series. No synthetic interpolation."""
+    code = country_code.strip().upper()
+    if len(code) not in (2, 3) or not code.isalpha():
+        raise ValueError("Country code must be a 2- or 3-letter ISO-style code.")
+    if metric_key not in INDICATORS:
+        raise ValueError("Unsupported World Bank indicator.")
+    indicator, unit = INDICATORS[metric_key]
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(12.0, connect=5.0),
+            headers={"User-Agent": "SpecterLoom/0.2"},
+        ) as client:
+            response = await client.get(
+                f"{WORLD_BANK_BASE}/country/{code}/indicator/{indicator}",
+                params={"format": "json", "date": "2010:2026", "per_page": 100},
+            )
+            response.raise_for_status()
+            payload = response.json()
+    except httpx.HTTPError as exc:
+        raise WorldBankContextError("World Bank trend request unavailable; retry later.") from exc
+    rows = payload[1] if isinstance(payload, list) and len(payload) > 1 and isinstance(payload[1], list) else []
+    points: list[dict[str, Any]] = []
+    country_name = code
+    for row in rows:
+        if not isinstance(row, dict) or row.get("value") is None:
+            continue
+        try:
+            year = int(row["date"])
+            value = float(row["value"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        country = row.get("country")
+        if isinstance(country, dict):
+            country_name = str(country.get("value") or country_name)
+        points.append({"year": year, "value": value})
+    points.sort(key=lambda point: point["year"])
+    return {
+        "country_code": code,
+        "country_name": country_name,
+        "metric_key": metric_key,
+        "indicator": indicator,
+        "unit": unit,
+        "points": points,
+        "source": "World Bank Open Data",
+        "source_url": f"{WORLD_BANK_BASE}/country/{code}/indicator/{indicator}?format=json",
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "truth_semantics": "HISTORICAL STATISTICAL SERIES · NOT LIVE OBSERVATION",
+    }
