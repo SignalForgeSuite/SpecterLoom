@@ -614,3 +614,226 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
 .event-brief-truth span { cursor: default; user-select: text; }
 .event-brief-status-note { margin: -9px 28px 17px; color: #94b8c2; font-size: 10px; letter-spacing: .045em; line-height: 1.45; }
 @media(max-width:680px){.event-brief-status-note{margin: -8px 16px 15px;}}
+
+
+/* Global Newsroom: curated discovery and explicitly operator-triggered video playback. */
+.newsroom-workspace{box-sizing:border-box;min-width:0;min-height:calc(100dvh - 80px);padding:18px 22px 32px;display:flex;flex-direction:column;gap:16px;color:#e2f1f4;background:linear-gradient(130deg,rgba(13,35,45,.66),rgba(5,14,22,.97));}
+.newsroom-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:25px 28px;border:1px solid rgba(131,205,219,.26);border-radius:15px;background:linear-gradient(105deg,rgba(28,64,78,.56),rgba(7,23,34,.82));}
+.newsroom-hero small,.newsroom-section-heading small{font-size:10px;font-weight:700;letter-spacing:.13em;color:#9bd7df;}
+.newsroom-hero h1{font-size:clamp(27px,3vw,37px);font-family:Georgia,serif;line-height:1.2;margin:7px 0 9px;}
+.newsroom-hero p{font-size:13px;line-height:1.6;max-width:670px;color:#b4c9d0;margin:0;}
+.newsroom-standby{display:flex;align-items:center;gap:9px;flex:0 0 auto;font-size:10px;letter-spacing:.09em;color:#acd4de;}
+.newsroom-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(290px,.75fr);gap:16px;align-items:start;}
+.newsroom-main,.newsroom-right{min-width:0;border:1px solid rgba(135,204,217,.23);border-radius:13px;padding:19px;background:#091b25;}
+.newsroom-section-heading{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:15px;}
+.newsroom-section-heading h2{font-size:24px;font-family:Georgia,serif;margin:7px 0 0;color:#f0f6f8;}
+.newsroom-section-heading > span{font-size:10px;font-weight:700;color:#9fced5;letter-spacing:.08em;text-align:right;}
+.newsroom-player{position:relative;aspect-ratio:16/9;width:100%;min-height:280px;overflow:hidden;border:1px solid rgba(142,212,218,.25);border-radius:10px;background:#030b11;display:flex;}
+.newsroom-player iframe{border:0;width:100%;height:100%;position:absolute;inset:0;}
+.newsroom-player-idle{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:30px;margin:auto;color:#b7d9df;}
+.newsroom-player-idle strong{font-size:14px;letter-spacing:.08em;color:#e1f6f7;}
+.newsroom-player-idle p{max-width:450px;margin:0;font-size:12px;line-height:1.6;}
+.newsroom-play,.newsroom-link-form button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #7bd4dc;background:#236879;color:#f0feff;font-size:12px;font-weight:800;border-radius:8px;min-height:43px;padding:10px 17px;cursor:pointer;}
+.newsroom-play:hover,.newsroom-link-form button:hover:not(:disabled){background:#318397;}
+.newsroom-meta{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;padding:14px 2px;}
+.newsroom-meta > div{display:grid;gap:5px;min-width:0;flex:1;font-size:13px;}
+.newsroom-meta b{color:#a9e3e6;}
+.newsroom-meta small{color:#a1bac4;font-size:10px;letter-spacing:.05em;}
+.newsroom-meta a,.newsroom-channel a{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:11px;color:#c5ecee;border:1px solid rgba(149,207,218,.38);padding:9px 11px;border-radius:7px;}
+.newsroom-link-form{display:grid;gap:9px;padding-top:15px;border-top:1px solid rgba(138,193,205,.22);}
+.newsroom-link-form label{font-size:10px;letter-spacing:.1em;font-weight:800;color:#a5d9df;}
+.newsroom-link-form>div{display:flex;gap:9px;}
+.newsroom-link-form input{box-sizing:border-box;min-width:0;flex:1;height:45px;padding:9px 13px;border-radius:8px;color:#ebfdff;background:#06141c;border:1px solid #518998;font-size:13px;}
+.newsroom-link-form p,.newsroom-directory-note,.newsroom-truth{font-size:11px;line-height:1.65;color:#9dbbc4;margin:0;}
+.newsroom-link-form .newsroom-error,.newsroom-warning{padding:10px 12px;border-radius:7px;border:1px solid rgba(222,167,93,.42);color:#ebcb9c;}
+.newsroom-link-form input:focus-visible,.newsroom-play:focus-visible,.newsroom-workspace button:focus-visible,.newsroom-workspace a:focus-visible{outline:3px solid #abe4e8;outline-offset:3px;}
+.newsroom-only-favs{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.07em;color:#c3e6e9;margin:17px 0 10px;}
+.newsroom-only-favs input{accent-color:#75c6ce;}
+.newsroom-channels{display:grid;gap:9px;max-height:660px;overflow:auto;}
+.newsroom-channel{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid rgba(130,196,211,.2);border-radius:9px;padding:13px;background:#071721;}
+.newsroom-channel>div:first-child{display:grid;gap:7px;min-width:0;}
+.newsroom-channel strong{color:#e8f7f9;font-size:13px;}
+.newsroom-channel small{color:#9aafb7;font-size:10px;}
+.newsroom-channel>div:last-child{display:flex;align-items:center;gap:7px;}
+.newsroom-favorite{background:transparent;color:#e7c68e;border:1px solid #536d77;border-radius:7px;cursor:pointer;font-size:19px;width:35px;height:35px;}
+.newsroom-truth{display:flex;gap:10px;align-items:start;padding:11px 15px;border:1px solid rgba(114,189,203,.24);border-radius:9px;}
+.event-brief-newsroom-link{display:flex;justify-content:space-between;align-items:center;gap:20px;margin:0 28px 16px;padding:15px;border:1px solid rgba(145,210,219,.33);background:#0e2a35;border-radius:10px;}
+.event-brief-newsroom-link strong{font-size:11px;letter-spacing:.1em;color:#b4e3eb;}
+.event-brief-newsroom-link p{font-size:12px;line-height:1.6;color:#bad1d6;margin:7px 0 0;}
+.event-brief-newsroom-link button{flex:0 0 auto;border:1px solid #88cdd7;border-radius:8px;padding:12px 15px;color:#e5fafc;background:#216775;cursor:pointer;font-weight:800;font-size:11px;}
+@media(max-width:1150px){.newsroom-layout{grid-template-columns:1fr;}.newsroom-channels{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none;}.newsroom-standby{display:none;}}
+@media(max-width:680px){.newsroom-workspace{padding:12px;}.newsroom-hero{padding:17px;}.newsroom-main,.newsroom-right{padding:13px;}.newsroom-link-form>div{flex-direction:column;}.newsroom-link-form button{width:100%;}.newsroom-channels{grid-template-columns:1fr;}.newsroom-player{min-height:210px;}.event-brief-newsroom-link{margin:0 16px 14px;flex-direction:column;align-items:stretch;}.event-brief-newsroom-link button{width:100%;}}
+
+
+/* Newsroom viewport accessibility: the shell normally traps overflow.
+   This workspace owns its own scroll area and always exposes video controls. */
+.shell-main:has(> .newsroom-workspace) {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.shell-main:has(> .newsroom-workspace) > .context-bar {
+  position: sticky;
+  top: 0;
+  flex: 0 0 auto;
+}
+.newsroom-workspace {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+.newsroom-link-form {
+  padding-top: 0;
+  padding-bottom: 16px;
+  margin-bottom: 14px;
+  border-top: none;
+  border-bottom: 1px solid rgba(138,193,205,.22);
+}
+.newsroom-player { min-height: 0; max-height: min(62vh, 550px); }
+.newsroom-player:has(.newsroom-player-idle) {
+  aspect-ratio: auto;
+  height: clamp(180px, 27vh, 270px);
+  min-height: 180px;
+}
+.newsroom-player-idle { padding: 16px; }
+@media (max-width: 680px) {
+  .newsroom-player:has(.newsroom-player-idle) { height: 190px; }
+}
+
+
+/* Playback recovery after YouTube retires a livestream recording. */
+.newsroom-playback-help { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 13px; margin-top:12px; border:1px solid rgba(225,173,100,.3); border-radius:9px; background:rgba(49,34,17,.32); }
+.newsroom-playback-help strong {font-size:10px;letter-spacing:.1em;color:#eacb9e;}
+.newsroom-playback-help p {max-width:640px;margin:5px 0 0;font-size:11px;line-height:1.55;color:#c3b9aa;}
+.newsroom-playback-actions {display:flex;flex-wrap:wrap;gap:8px;flex:0 0 auto;}
+.newsroom-playback-actions a,.newsroom-playback-actions button {display:inline-flex;align-items:center;justify-content:center;min-height:38px;border:1px solid rgba(158,213,224,.55);border-radius:7px;background:#16333f;color:#e5f7fa;padding:8px 11px;font-size:10px;font-weight:800;text-decoration:none;cursor:pointer;}
+.newsroom-playback-actions a:hover,.newsroom-playback-actions button:hover {background:#296171;}
+.newsroom-playback-actions a:focus-visible,.newsroom-playback-actions button:focus-visible {outline:3px solid #abe4e8;outline-offset:2px;}
+@media(max-width:1000px){.newsroom-playback-help{align-items:stretch;flex-direction:column;}.newsroom-playback-actions{flex:auto;}}
+
+
+.newsroom-watch-channel{border:1px solid #6fb7c2;border-radius:7px;background:#215a68;color:#e8fbfe;padding:9px 10px;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap;}
+.newsroom-watch-channel:hover:not(:disabled){background:#328393;}
+.newsroom-watch-channel:disabled{opacity:.55;cursor:wait;}
+.newsroom-channel-message{margin:0 0 12px;padding:12px 15px;border:1px solid rgba(138,211,218,.38);border-radius:8px;background:rgba(26,70,82,.4);color:#ccedf0;font-size:12px;line-height:1.6;}
+.newsroom-channel>div:last-child{flex-wrap:wrap;justify-content:flex-end;}
+@media(max-width:1450px){.newsroom-channel{align-items:flex-start;flex-direction:column;}.newsroom-channel>div:last-child{width:100%;justify-content:flex-start;}}
+
+
+.newsroom-manual-toggle{width:100%;display:flex;justify-content:center;align-items:center;padding:10px 12px;margin-bottom:11px;background:#102d3a;border:1px solid #5c9ba9;border-radius:8px;color:#c8eef2;font-size:11px;font-weight:800;letter-spacing:.06em;cursor:pointer;}
+.newsroom-manual-toggle:focus-visible,.newsroom-preset-controls button:focus-visible,.newsroom-clear-preset:focus-visible{outline:3px solid #ace3e8;outline-offset:2px;}
+.newsroom-preset-controls{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-top:10px;border-top:1px solid rgba(126,198,210,.25);padding-top:12px;}
+.newsroom-preset-controls label{font-size:10px;font-weight:700;color:#a4d5de;}
+.newsroom-preset-controls select{flex:1;min-width:150px;padding:10px;background:#061923;border:1px solid #5e99a4;color:#e5f8fa;border-radius:6px;}
+.newsroom-preset-controls button{background:#236879;border:1px solid #85d4df;color:white;border-radius:7px;padding:10px 15px;font-size:11px;font-weight:800;cursor:pointer;}
+.newsroom-clear-preset{background:transparent;border:1px solid #678e99;border-radius:6px;color:#bccbd0;font-size:9px;padding:8px;cursor:pointer;}
+
+
+.newsroom-import-box{margin:9px 0 13px;padding:12px;border:1px solid rgba(131,205,219,.33);border-radius:8px;background:#081d28;}
+.newsroom-import-box summary{cursor:pointer;font-size:11px;letter-spacing:.06em;color:#b4e1e7;font-weight:800;}
+.newsroom-import-box p{font-size:11px;line-height:1.55;color:#adbdc5;}
+.newsroom-import-box textarea{display:block;box-sizing:border-box;width:100%;margin:8px 0;padding:10px;background:#04131b;color:#e8f8fb;border:1px solid #5f98a5;border-radius:6px;font-size:12px;}
+.newsroom-import-box button{padding:9px 13px;background:#226777;border:1px solid #87cbd7;border-radius:6px;color:#fff;font-weight:800;cursor:pointer;}
+
+
+/* Camera Atlas v0.1 - dark operations workspace */
+.camera-atlas{padding:20px 22px 32px;color:#dceef1;min-width:0}
+.camera-atlas-header{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:16px}
+.camera-atlas-header small,.camera-atlas-panel>small{font-size:10px;letter-spacing:.13em;font-weight:800;color:#84cad4}
+.camera-atlas-header h1{font-size:29px;line-height:1.2;margin:5px 0 8px;color:#f2fbfc}
+.camera-atlas-header p{max-width:800px;color:#b8cdd4;font-size:13px;line-height:1.55}
+.camera-atlas button{cursor:pointer}
+.camera-atlas-header button{display:flex;gap:8px;align-items:center;background:#163c4b;color:#e3f6f9;border:1px solid #7db6c2;border-radius:8px;padding:11px 15px;font-weight:800;font-size:11px}
+.camera-atlas-filters{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:15px;color:#d0e6eb}
+.camera-atlas-filters label,.camera-atlas-filters>span{display:flex;gap:8px;align-items:center;border:1px solid #385967;background:#102733;padding:10px 12px;border-radius:8px;font-size:12px}
+.camera-atlas-filters input{accent-color:#6ac3ce}
+.camera-atlas-body{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:15px}
+.camera-atlas-map-frame{border:1px solid #466977;border-radius:12px;overflow:hidden;background:#0b1b25}
+.camera-atlas-map{height:min(68vh,680px);min-height:440px;position:relative;overflow:hidden;background:#152731}
+.camera-atlas-tile{position:absolute;width:256px;height:256px;max-width:none;user-select:none;pointer-events:none}
+.camera-atlas-pin{position:absolute;z-index:2;transform:translate(-50%,-50%);display:grid;place-items:center;width:29px;height:29px;padding:0;border:2px solid #bceff3;border-radius:100%;background:#135765;color:#fff;font-size:11px;font-weight:900;box-shadow:0 2px 11px #03141be8}
+.camera-atlas-pin.alpr{background:#a4503e;border-color:#ffe0ba}
+.camera-atlas-pin.selected{outline:3px solid #e4ffff;outline-offset:3px;z-index:4}
+.camera-atlas-zoom{position:absolute;right:12px;top:12px;z-index:5;display:grid;grid-template-columns:repeat(3,33px);gap:4px;background:#091d29e8;padding:7px;border:1px solid #759ba6;border-radius:8px}
+.camera-atlas-zoom button{background:#214656;border:1px solid #6ca5ae;border-radius:4px;color:white;font-size:20px;min-height:32px}
+.camera-atlas-zoom button:nth-child(-n+2){grid-column:span 1}
+.camera-atlas-attribution{position:absolute;bottom:0;right:0;font-size:10px;background:#ffffffed;color:#233c42;padding:4px 9px}
+.camera-atlas-inspector{display:flex;flex-direction:column;gap:12px;min-width:0}
+.camera-atlas-panel{border:1px solid #385e6c;border-radius:10px;background:#102632;padding:15px;min-width:0}
+.camera-atlas-panel h2{font-size:18px;margin:8px 0 10px;overflow-wrap:anywhere}
+.camera-atlas-panel p{font-size:12px;color:#bad0d6;line-height:1.55;display:block;margin:8px 0}
+.camera-atlas-panel p svg{display:inline;vertical-align:middle}
+.camera-atlas-panel a{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #31505a;padding:11px 0;color:#a5e4ee;font-size:11px;font-weight:800;text-decoration:none}
+.camera-atlas-panel a small{display:block;color:#bacbd1;font-size:9px;margin-top:4px}
+.camera-atlas-source-state div{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #30515e;padding:9px 0;font-size:10px}
+.camera-atlas-source-state strong{font-size:10px}
+.camera-atlas-error{color:#ffafaf!important}
+.camera-atlas-footer{font-size:11px;color:#a9bec8;margin-top:13px;line-height:1.5}
+.camera-atlas button:focus-visible,.camera-atlas a:focus-visible{outline:3px solid #bcffff;outline-offset:3px}
+@media(max-width:1050px){.camera-atlas-body{grid-template-columns:1fr}.camera-atlas-map{height:520px}}
+@media(max-width:600px){.camera-atlas{padding:13px}.camera-atlas-header{align-items:flex-start;flex-direction:column}.camera-atlas-map{min-height:365px;height:55vh}}
+
+
+/* Camera Atlas usability pass: actual pointer controls and linked weather catalog */
+.camera-atlas-map{cursor:grab;touch-action:none;user-select:none}
+.camera-atlas-map.is-dragging{cursor:grabbing}
+.camera-atlas-map .camera-atlas-pin,.camera-atlas-map button,.camera-atlas-map select{touch-action:manipulation}
+.camera-atlas-filters .camera-atlas-weather-link{display:flex;gap:8px;align-items:center;border:1px solid #527d8b;background:#143543;padding:10px 12px;border-radius:8px;color:#c7eef3;font-size:12px;text-decoration:none}
+.camera-atlas-weather-link:hover{background:#21516a}
+.camera-atlas-map-style{position:absolute;top:12px;left:12px;z-index:5;background:#081b27e8;border:1px solid #759ba6;padding:8px;border-radius:8px;display:flex;flex-direction:column;gap:6px;min-width:137px}
+.camera-atlas-map-style label{font-size:10px;font-weight:800;color:#badce3;letter-spacing:.08em}
+.camera-atlas-map-style select{background:#183a49;color:#fff;border:1px solid #6dabb8;padding:7px;border-radius:5px;font-size:12px;min-height:33px}
+.camera-atlas-map-style button{background:#193e4d;color:#e9fbff;border:1px solid #548a99;font-size:10px;font-weight:800;border-radius:5px;padding:8px}
+.camera-atlas-map-style button:hover{background:#276479}
+.camera-atlas-map-style button:focus-visible,.camera-atlas-map-style select:focus-visible{outline:3px solid #bceff3;outline-offset:2px}
+
+
+.camera-atlas-snapshot{margin:13px 0;padding:11px;border:1px solid #547985;border-radius:8px;background:#081d29}
+.camera-atlas-snapshot strong{display:block;font-size:10px;letter-spacing:.08em;color:#a9dee6;margin-bottom:8px}
+.camera-atlas-snapshot img{display:block;width:100%;height:auto;max-height:260px;object-fit:contain;border-radius:5px;background:#010a0f}
+.camera-atlas-snapshot small{display:block;font-size:10px;line-height:1.5;margin-top:8px;color:#bdd1d7}
+
+
+/* Camera Atlas tablet and phone acceptance baseline. Keep map targets finger-sized. */
+@media (pointer:coarse) {
+  .camera-atlas-map .camera-atlas-pin{min-width:38px;min-height:38px}
+  .camera-atlas-map .camera-atlas-zoom button{min-width:42px;min-height:42px;font-size:23px}
+  .camera-atlas-map .camera-atlas-zoom{grid-template-columns:repeat(3,42px)}
+  .camera-atlas-map-style button,.camera-atlas-map-style select{min-height:44px}
+  .camera-atlas-filters label,.camera-atlas-filters .camera-atlas-weather-link{min-height:44px}
+}
+@media(max-width:900px) {
+  .camera-atlas{padding:12px}
+  .camera-atlas-body{grid-template-columns:minmax(0,1fr)}
+  .camera-atlas-header h1{font-size:25px}
+  .camera-atlas-map{height:52vh;min-height:370px}
+  .camera-atlas-inspector{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));align-items:start}
+}
+@media(max-width:520px) {
+  .camera-atlas-header{flex-direction:column;align-items:stretch}
+  .camera-atlas-header button{justify-content:center;min-height:44px}
+  .camera-atlas-map{height:55vh;min-height:340px}
+  .camera-atlas-zoom{right:6px;top:6px}
+  .camera-atlas-map-style{left:6px;top:6px;min-width:0;max-width:135px}
+  .camera-atlas-attribution{max-width:88%;font-size:9px}
+}
+
+/* Keep touch controls separated on narrow maps; targets meet the device matrix. */
+@media (pointer:coarse) {
+  .camera-atlas-map .camera-atlas-pin{min-width:44px;min-height:44px}
+  .camera-atlas-map .camera-atlas-zoom button{min-width:44px;min-height:44px}
+  .camera-atlas-map .camera-atlas-zoom{grid-template-columns:repeat(3,44px)}
+}
+@media(max-width:520px) {
+  .camera-atlas-zoom{top:auto;bottom:44px}
+  .camera-atlas-source-state div{flex-wrap:wrap}
+  .camera-atlas-source-state strong{overflow-wrap:anywhere}
+}
+
+
+/* Camera Atlas mobile exploration actions, explicitly privacy bounded */
+.camera-atlas-map-style button svg,.camera-atlas-copy svg{display:inline-block;vertical-align:middle;margin-right:5px}
+.camera-atlas-map-style button:disabled{opacity:.6;cursor:wait}
+.camera-atlas-copy{display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;width:100%;background:#214d5b;border:1px solid #74aebc;border-radius:7px;color:#e7fcff;font-size:11px;font-weight:800;padding:9px;margin:9px 0}
+@media (pointer:coarse){.camera-atlas-copy{min-height:44px}}

@@ -51,7 +51,7 @@ function MonitorContent({ user, onOpenInvestigation, onOpenModule, view }: { use
       <WorkspaceIntroduction eyebrow="GLOBAL CONTEXT / STATISTICAL INTELLIGENCE" title="Country Intelligence" description="Country-level World Bank observations, including their reporting year, freshness, and source. Not live event intelligence." onOpenModule={onOpenModule} />
       <div className="focused-context-layout"><GlobalContextPanel /></div>
     </>}
-    {brief && !handoff && <EventSignalBrief observation={brief} onClose={() => setBrief(null)} onAddToCase={observation => { setBrief(null); setHandoff(observation) }} />}
+    {brief && !handoff && <EventSignalBrief observation={brief} onClose={() => setBrief(null)} onOpenNewsroom={() => { setBrief(null); onOpenModule('newsroom') }} onAddToCase={observation => { setBrief(null); setHandoff(observation) }} />}
     {handoff && <AddToCaseDialog observation={handoff} onClose={() => setHandoff(null)} onOpenInvestigation={onOpenInvestigation} />}
   </main>
 }

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from .auth import current_user
 from ..database import get_db
 from ..models import Entity, EntityType, Investigation
 from ..schemas import DNSTransformRequest, DNSTransformResponse
@@ -16,7 +17,7 @@ from ..services.dns_adapter import (
     UnsupportedDNSResponseError,
 )
 
-router = APIRouter(prefix="/investigations", tags=["transforms"])
+router = APIRouter(prefix="/investigations", tags=["transforms"], dependencies=[Depends(current_user)])
 
 
 def get_dns_adapter() -> DNSAdapter:

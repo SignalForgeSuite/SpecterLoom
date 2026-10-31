@@ -19,7 +19,7 @@ def database_path(tmp_path: Path) -> Path:
     return tmp_path / "specterloom.db"
 
 
-def make_client(database_path: Path) -> TestClient:
+def make_client(database_path: Path, *, authenticated: bool = True) -> TestClient:
     engine = create_engine(
         f"sqlite:///{database_path}", connect_args={"check_same_thread": False}
     )
@@ -37,7 +37,25 @@ def make_client(database_path: Path) -> TestClient:
             yield session
 
     application.dependency_overrides[get_db] = override_database
-    return TestClient(application)
+    client = TestClient(application)
+    if authenticated:
+        # Exercise real bearer validation; never override the authentication guard.
+        from app.auth import issue_token, session_expiry
+        from app.models import AuthSession, User, UserRole
+        from sqlalchemy import select
+        with session_factory() as session:
+            user = session.scalar(select(User).where(User.username == "fixture-operator"))
+            if user is None:
+                user = User(username="fixture-operator", display_name="Test operator",
+                            password_hash="not-a-login-credential", role=UserRole.MANAGER,
+                            is_active=True, preferences="{}")
+                session.add(user)
+                session.flush()
+            token, digest = issue_token()
+            session.add(AuthSession(user_id=user.id, token_hash=digest, expires_at=session_expiry()))
+            session.commit()
+        client.headers["Authorization"] = f"Bearer {token}"
+    return client
 
 
 def test_health_endpoint(database_path: Path) -> None:

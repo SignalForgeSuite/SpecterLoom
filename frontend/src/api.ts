@@ -256,3 +256,48 @@ export interface PlaceSearchResult { name: string; latitude: number; longitude: 
 export interface PlaceSearchResponse { locations: PlaceSearchResult[]; retrieved_at: string; source: string }
 export async function searchPlaces(query: string): Promise<PlaceSearchResponse> { return get(`/locations/search?q=${encodeURIComponent(query)}`) }
 export async function getRelatedNews(location: string, topic: string): Promise<NewsCoverage> { return get(`/news/coverage?location=${encodeURIComponent(location)}&topic=${encodeURIComponent(topic)}`) }
+
+
+export interface BroadcastChannel { id: string; name: string; region: string; language: string; channel_url: string; live_page_url: string; broadcast_state: 'NOT_CHECKED' }
+export interface BroadcastDirectory { channels: BroadcastChannel[]; note: string }
+export interface ResolvedBroadcast { video_id: string; watch_url: string; embed_url: string; title: string; publisher: string; embeddable: boolean; live_state: 'UNKNOWN' | 'LIVE_CONFIRMED' | 'UPCOMING' | 'NOT_LIVE'; live_checked_at: string | null; metadata_checked_at: string; provider: string; disclaimer: string }
+export function getBroadcastChannels(): Promise<BroadcastDirectory> { return get('/broadcasts/channels') }
+export function resolveBroadcast(url: string): Promise<ResolvedBroadcast> { return get(`/broadcasts/resolve?url=${encodeURIComponent(url)}`) }
+
+
+export interface LiveChannelResult { status: 'LIVE_CONFIRMED' | 'NO_LIVE_FOUND' | 'NO_EMBEDDABLE_LIVE' | 'CHANNEL_NOT_FOUND'; checked_at: string; channel: string; live_page_url: string; broadcast: ResolvedBroadcast | null }
+export function discoverChannelLive(channelId: string): Promise<LiveChannelResult> { return get(`/broadcasts/channels/${encodeURIComponent(channelId)}/live`) }
+
+
+export interface SharedBroadcastPreset { channel_id: string; watch_url: string; updated_at: string | null }
+export interface SharedBroadcastPresets { presets: SharedBroadcastPreset[]; storage: 'SHARED_DATABASE' }
+export function getSharedBroadcastPresets(): Promise<SharedBroadcastPresets> { return get('/broadcasts/presets') }
+export async function publishSharedBroadcastPreset(channelId: string, url: string): Promise<{ preset: SharedBroadcastPreset }> {
+  const response = await fetch(`${API_BASE_URL}/broadcasts/presets/${encodeURIComponent(channelId)}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ url })
+  })
+  if (!response.ok) throw new Error(`Shared channel save failed (${response.status})`)
+  return response.json()
+}
+export async function deleteSharedBroadcastPreset(channelId: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/broadcasts/presets/${encodeURIComponent(channelId)}`, {
+    method: 'DELETE', headers: authHeaders()
+  })
+  if (!response.ok) throw new Error(`Shared channel removal failed (${response.status})`)
+}
+
+
+export interface AtlasPoint { snapshot_district?: string; snapshot_icd_id?: string; id: string; type: 'traffic'|'alpr'; name: string; lat: number; lon: number; source: string; source_url: string; viewer_url: string | null; access: string; manufacturer: string | null; confidence: string; retrieved_at: string }
+export interface AtlasSource { type: string; status: string; count: number; viewer_url?: string }
+export interface AtlasResponse { locations: AtlasPoint[]; sources: AtlasSource[]; retrieved_at: string; coverage: string; disclaimer: string }
+export function getCameraAtlas(traffic=true, alpr=true): Promise<AtlasResponse> { return get(`/camera-atlas/locations?traffic=${traffic}&alpr=${alpr}`) }
+
+export async function fetchOfficialCameraSnapshot(district: string, icdId: string): Promise<Blob> {
+  const response = await fetch(`${API_BASE_URL}/camera-atlas/snapshot/${encodeURIComponent(district)}/${encodeURIComponent(icdId)}`,
+    { headers: authHeaders() })
+  if (!response.ok) throw new Error(`TxDOT still unavailable (${response.status})`)
+  const blob = await response.blob()
+  if (!blob.type.includes('image/jpeg')) throw new Error('Camera did not return a JPEG image')
+  return blob
+}

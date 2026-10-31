@@ -259,3 +259,12 @@ class Evidence(Base):
     entities: Mapped[list[Entity]] = relationship(
         secondary="entity_evidence", back_populates="evidence"
     )
+
+
+class BroadcastPreset(Base):
+    """Administrator-managed station URL shared across authenticated operators."""
+    __tablename__ = "broadcast_presets"
+    channel_id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    video_id: Mapped[str] = mapped_column(String(11), nullable=False)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)

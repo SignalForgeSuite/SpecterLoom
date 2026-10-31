@@ -29,7 +29,7 @@ def test_password_hash_is_salted_and_not_plaintext():
 
 def test_login_success_failure_role_and_persistence(database_path):
     create_user(database_path)
-    with make_client(database_path) as client:
+    with make_client(database_path, authenticated=False) as client:
         denied = client.post("/auth/login", json={"username": "operator", "password": "wrong"})
         accepted = client.post("/auth/login", json={"username": "operator", "password": "correct horse battery"})
         token = accepted.json()["access_token"]
@@ -41,7 +41,7 @@ def test_login_success_failure_role_and_persistence(database_path):
 
 def test_inactive_user_rejected(database_path):
     create_user(database_path, active=False)
-    with make_client(database_path) as client:
+    with make_client(database_path, authenticated=False) as client:
         response = client.post("/auth/login", json={"username": "operator", "password": "correct horse battery"})
     assert response.status_code == 403
 

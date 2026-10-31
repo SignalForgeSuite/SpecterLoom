@@ -9,10 +9,11 @@ function display(value: unknown): string {
   return 'SOURCE DATA AVAILABLE IN EVIDENCE RECORD'
 }
 
-export function EventSignalBrief({ observation, onClose, onAddToCase }: {
+export function EventSignalBrief({ observation, onClose, onAddToCase, onOpenNewsroom }: {
   observation: EventObservation
   onClose: () => void
   onAddToCase: (observation: EventObservation) => void
+  onOpenNewsroom?: () => void
 }) {
   useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
@@ -49,6 +50,7 @@ export function EventSignalBrief({ observation, onClose, onAddToCase }: {
         <section><h3>WHERE?</h3><p>{hasLocation ? `${observation.latitude!.toFixed(5)}, ${observation.longitude!.toFixed(5)}` : 'Location coordinates unavailable. Do not infer an exact location.'}</p>{isWeather && p.area_desc != null && <p><strong>Source area:</strong> {display(p.area_desc)}</p>}</section>
         <section><h3>WHAT NEEDS VERIFICATION?</h3><p>{observation.verification_state === 'VERIFIED' ? 'This record is marked verified in the current evidence model. Review the underlying source for operational decisions.' : 'This is source-reported information. Independent corroboration, current status and geographic impact have not been established by this brief.'}</p><p><strong>Source health when cached:</strong> {observation.source_health_at_cache.replaceAll('_', ' ')}</p></section>
       </div>
+      {onOpenNewsroom && <div className="event-brief-newsroom-link"><div><strong>GLOBAL NEWSROOM / VIDEO</strong><p>Explore official broadcaster live pages and watch verified embeddable YouTube video. An event-specific live stream is not guaranteed.</p></div><button type="button" onClick={onOpenNewsroom}>OPEN NEWSROOM ↗</button></div>}
       <div className="event-brief-news"><NewsCoveragePanel initialLocation={newsLocation} initialTopic={isWeather ? 'severe weather' : observation.event_type.replaceAll('_', ' ').toLowerCase()} /></div>
       <footer className="event-brief-footer">
         <div className="event-brief-source"><b>PROVENANCE</b><span>{observation.source_id} · {observation.source_record_id}</span></div>

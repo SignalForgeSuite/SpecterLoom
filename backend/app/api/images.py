@@ -7,12 +7,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..config import settings
+from .auth import current_user
 from ..database import get_db
 from ..models import Investigation
 from ..schemas import ImageIngestResponse
 from ..services.image_ingest import ImageIngestError, ingest_image
 
-router = APIRouter(prefix="/investigations", tags=["images"])
+router = APIRouter(prefix="/investigations", tags=["images"], dependencies=[Depends(current_user)])
 
 
 @router.post("/{investigation_id}/images", response_model=ImageIngestResponse, status_code=status.HTTP_201_CREATED)

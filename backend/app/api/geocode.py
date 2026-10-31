@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from .auth import current_user
 from ..database import get_db
 from ..models import Entity, Investigation
 from ..schemas import GeocodeTransformRequest, GeocodeTransformResponse
@@ -14,7 +15,7 @@ from ..services.geocode_adapter import (
     GeocodeTimeoutError, GeocodeValidationError,
 )
 
-router = APIRouter(prefix="/investigations", tags=["transforms"])
+router = APIRouter(prefix="/investigations", tags=["transforms"], dependencies=[Depends(current_user)])
 
 
 def get_geocode_adapter() -> GeocodeAdapter:
