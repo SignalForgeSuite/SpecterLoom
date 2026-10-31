@@ -830,3 +830,10 @@ body { background: var(--sl-background); color: var(--sl-foreground); }
   .camera-atlas-source-state div{flex-wrap:wrap}
   .camera-atlas-source-state strong{overflow-wrap:anywhere}
 }
+
+
+/* Camera Atlas mobile exploration actions, explicitly privacy bounded */
+.camera-atlas-map-style button svg,.camera-atlas-copy svg{display:inline-block;vertical-align:middle;margin-right:5px}
+.camera-atlas-map-style button:disabled{opacity:.6;cursor:wait}
+.camera-atlas-copy{display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;width:100%;background:#214d5b;border:1px solid #74aebc;border-radius:7px;color:#e7fcff;font-size:11px;font-weight:800;padding:9px;margin:9px 0}
+@media (pointer:coarse){.camera-atlas-copy{min-height:44px}}
