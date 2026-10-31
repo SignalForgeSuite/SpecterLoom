@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
-import { Camera, CloudSun, ExternalLink, MapPin, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Camera, CloudSun, ExternalLink, MapPin, RefreshCw, ShieldCheck, LocateFixed, Copy } from 'lucide-react'
 import { getCameraAtlas, fetchOfficialCameraSnapshot, type AtlasPoint, type AtlasResponse } from '../api'
 
 const initial = { lat: 32.82, lon: -97.20, zoom: 9 }
@@ -35,6 +35,9 @@ export function CameraAtlas() {
   const touchPointers = useRef(new Map<number, { x: number; y: number }>())
   const pinch = useRef<{ distance: number; zoom: number } | null>(null)
   const [mapStyle, setMapStyle] = useState<'street'|'topographic'>('street')
+  const [locationMessage, setLocationMessage] = useState('')
+  const [locating, setLocating] = useState(false)
+  const [copyMessage, setCopyMessage] = useState('')
   useEffect(() => {
     const el = document.getElementById('atlas-map')
     if (!el) return
@@ -163,6 +166,26 @@ export function CameraAtlas() {
     }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }
+  const locateMe = () => {
+    if (!navigator.geolocation) { setLocationMessage('Device geolocation is not supported.'); return }
+    setLocating(true); setLocationMessage('')
+    navigator.geolocation.getCurrentPosition(position => {
+      setLocating(false)
+      const { latitude: lat, longitude: lon } = position.coords
+      if (lat < 32.28 || lat > 33.40 || lon < -98.32 || lon > -96.20) {
+        setLocationMessage('Your location is outside the North Texas camera pilot. No location was saved or sent to SpecterLoom.')
+        return
+      }
+      setViewport(v => ({ ...v, lat, lon, zoom: Math.max(v.zoom, 11) }))
+      setLocationMessage('Map centered on your device location. Location is not saved or sent to SpecterLoom.')
+    }, () => { setLocating(false); setLocationMessage('Location unavailable or permission denied. Map remains usable.') }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 })
+  }
+  const copyCameraDetails = async () => {
+    if (!activePoint) return
+    const record = [activePoint.name, activePoint.type.toUpperCase(), activePoint.lat.toFixed(5) + ', ' + activePoint.lon.toFixed(5), 'Source: ' + activePoint.source, 'Retrieved: ' + activePoint.retrieved_at, activePoint.source_url].join('\\n')
+    try { await navigator.clipboard.writeText(record); setCopyMessage('Source-linked record copied.') }
+    catch { setCopyMessage('Clipboard access unavailable. Use the original source link.') }
+  }
   const statuses = data?.sources ?? []
   return <main className="camera-atlas">
     <header className="camera-atlas-header"><div><small>PUBLIC INFRASTRUCTURE / NORTH TEXAS PILOT</small><h1>Camera Atlas</h1><p>Official traffic-camera locations alongside community-reported ALPR infrastructure. Map pins do not imply a playable feed or verified manufacturer.</p></div><button onClick={()=>void refresh()} disabled={busy}><RefreshCw size={14}/>{busy?'FETCHING…':'REFRESH SOURCES'}</button></header>
@@ -175,14 +198,14 @@ export function CameraAtlas() {
       <section className="camera-atlas-map-frame" aria-label="Interactive location map">
         <div id="atlas-map" className={"camera-atlas-map"+(dragging?" is-dragging":"")} role="group" aria-label="Map of North Texas with public-source camera markers" onWheel={handleWheel} onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
           {tiles.map(t=><img key={mapStyle+'-'+viewport.zoom+'-'+t.x+'-'+t.y} draggable={false} loading="lazy" alt="" className="camera-atlas-tile" style={{left:t.left,top:t.top}} src={mapStyle === "street" ? `https://tile.openstreetmap.org/${viewport.zoom}/${t.x}/${t.y}.png` : `https://tile.opentopomap.org/${viewport.zoom}/${t.x}/${t.y}.png`}/>)}
-          {shown.map(p=>{const [x,y]=mercator(p.lat,p.lon,viewport.zoom);const left=x-cx+mapWidth/2,top=y-cy+mapHeight/2;if(left < -20 || left>mapWidth+20 || top < -20 || top>mapHeight+20)return null;return <button key={p.id} type="button" className={'camera-atlas-pin '+p.type+(p.id===selected?' selected':'')} style={{left,top}} title={p.name} aria-label={p.type==='alpr'?'Community ALPR record: '+p.name:'TxDOT camera: '+p.name} onClick={()=>setSelected(p.id)}>{p.type==='traffic'?'T':'A'}</button>})}
-          <div className="camera-atlas-map-style"><label htmlFor="camera-basemap">BASEMAP</label><select id="camera-basemap" value={mapStyle} onChange={e=>setMapStyle(e.target.value as "street"|"topographic")}><option value="street">Street</option><option value="topographic">Topographic</option></select><button type="button" onClick={()=>setViewport(initial)}>RESET VIEW</button></div><div className="camera-atlas-zoom"><button aria-label="Zoom in" onClick={()=>setViewport(s=>({...s,zoom:clamp(s.zoom+1,7,13)}))}>+</button><button aria-label="Zoom out" onClick={()=>setViewport(s=>({...s,zoom:clamp(s.zoom-1,7,13)}))}>−</button><button aria-label="Pan north" onClick={()=>pan(0,-150)}>↑</button><button aria-label="Pan west" onClick={()=>pan(-150,0)}>←</button><button aria-label="Pan east" onClick={()=>pan(150,0)}>→</button><button aria-label="Pan south" onClick={()=>pan(0,150)}>↓</button></div>
+          {shown.map(p=>{const [x,y]=mercator(p.lat,p.lon,viewport.zoom);const left=x-cx+mapWidth/2,top=y-cy+mapHeight/2;if(left < -20 || left>mapWidth+20 || top < -20 || top>mapHeight+20)return null;return <button key={p.id} type="button" className={'camera-atlas-pin '+p.type+(p.id===selected?' selected':'')} style={{left,top}} title={p.name} aria-label={p.type==='alpr'?'Community ALPR record: '+p.name:'TxDOT camera: '+p.name} onClick={()=>{setSelected(p.id);setCopyMessage("")}}>{p.type==='traffic'?'T':'A'}</button>})}
+          <div className="camera-atlas-map-style"><label htmlFor="camera-basemap">BASEMAP</label><select id="camera-basemap" value={mapStyle} onChange={e=>setMapStyle(e.target.value as "street"|"topographic")}><option value="street">Street</option><option value="topographic">Topographic</option></select><button type="button" onClick={()=>setViewport(initial)}>RESET VIEW</button><button type="button" onClick={locateMe} disabled={locating} aria-label="Center map on my location"><LocateFixed size={13}/> {locating ? "LOCATING…" : "LOCATE ME"}</button></div><div className="camera-atlas-zoom"><button aria-label="Zoom in" onClick={()=>setViewport(s=>({...s,zoom:clamp(s.zoom+1,7,13)}))}>+</button><button aria-label="Zoom out" onClick={()=>setViewport(s=>({...s,zoom:clamp(s.zoom-1,7,13)}))}>−</button><button aria-label="Pan north" onClick={()=>pan(0,-150)}>↑</button><button aria-label="Pan west" onClick={()=>pan(-150,0)}>←</button><button aria-label="Pan east" onClick={()=>pan(150,0)}>→</button><button aria-label="Pan south" onClick={()=>pan(0,150)}>↓</button></div>
           <div className="camera-atlas-attribution">© OpenStreetMap contributors · Topographic tiles © OpenTopoMap contributors · source records separately attributed</div>
         </div>
       </section>
       <aside className="camera-atlas-inspector">
-        <div className="camera-atlas-panel"><small>CAMERA LOCATION RECORDS</small><h2>{shown.length} mapped points</h2><p>Drag or swipe to pan; pinch on touchscreens or scroll the wheel to zoom. Pins open details. The pilot covers the Dallas–Fort Worth area only.</p><p>{data?.coverage ?? 'Awaiting provider responses.'}</p><div className="camera-atlas-source-state">{statuses.map(s=><div key={s.type}><span>{s.type.toUpperCase()}</span><strong>{s.status.replaceAll('_', ' ')} · {s.count}</strong></div>)}</div>{data && <p>Locations retrieved: {new Date(data.retrieved_at).toLocaleString()}</p>}{error&&<p role="alert" className="camera-atlas-error">{error}{data ? ". Previously loaded locations remain visible; this refresh did not verify their current status." : ""}</p>}</div>
-        {activePoint?<div className="camera-atlas-panel"><small>{activePoint.type==='alpr'?'COMMUNITY ALPR RECORD':'TXDOT PUBLIC CAMERA RECORD'}</small><h2>{activePoint.name}</h2><p><MapPin size={14}/> {activePoint.lat.toFixed(5)}, {activePoint.lon.toFixed(5)}</p>{activePoint.type === 'traffic' && <div className="camera-atlas-snapshot"><strong>OFFICIAL CAMERA STILL</strong>{stillBusy ? <p>Loading fresh TxDOT image…</p> : stillUrl ? <><img src={stillUrl} alt={'TxDOT public camera still for '+activePoint.name}/><small>Still image retrieved on selection. Not a live video stream.</small></> : <p>{stillError || 'No directly accessible camera image linked to this location. Open the official TxDOT viewer below.'}</p>}</div>}<p><strong>Source:</strong> {activePoint.source}</p><p><strong>Evidence:</strong> {activePoint.confidence.replaceAll('_',' ')}</p><p><strong>Manufacturer:</strong> {activePoint.manufacturer || 'Unknown / not established'}</p><p><strong>Access:</strong> {activePoint.access.replaceAll('_',' ')}</p><p><strong>Retrieved:</strong> {new Date(activePoint.retrieved_at).toLocaleString()}</p><a href={activePoint.source_url} target="_blank" rel="noreferrer">VIEW ORIGINAL SOURCE <ExternalLink size={13}/></a>{activePoint.viewer_url&&<a href={activePoint.viewer_url} target="_blank" rel="noreferrer">OPEN PUBLIC VIEWER <ExternalLink size={13}/></a>}</div>:<div className="camera-atlas-panel"><small>SELECT A MAP PIN</small><p>Choose a traffic or ALPR location to inspect its source, coordinates, access rights and provenance. Public ALPR records are not footage, plate data or government-confirmed inventory.</p></div>}
+        <div className="camera-atlas-panel"><small>CAMERA LOCATION RECORDS</small><h2>{shown.length} mapped points</h2><p>Drag or swipe to pan; pinch on touchscreens or scroll the wheel to zoom. Pins open details. The pilot covers the Dallas–Fort Worth area only.</p>{locationMessage && <p role="status">{locationMessage}</p>}<p>{data?.coverage ?? 'Awaiting provider responses.'}</p><div className="camera-atlas-source-state">{statuses.map(s=><div key={s.type}><span>{s.type.toUpperCase()}</span><strong>{s.status.replaceAll('_', ' ')} · {s.count}</strong></div>)}</div>{data && <p>Locations retrieved: {new Date(data.retrieved_at).toLocaleString()}</p>}{error&&<p role="alert" className="camera-atlas-error">{error}{data ? ". Previously loaded locations remain visible; this refresh did not verify their current status." : ""}</p>}</div>
+        {activePoint?<div className="camera-atlas-panel"><small>{activePoint.type==='alpr'?'COMMUNITY ALPR RECORD':'TXDOT PUBLIC CAMERA RECORD'}</small><h2>{activePoint.name}</h2><p><MapPin size={14}/> {activePoint.lat.toFixed(5)}, {activePoint.lon.toFixed(5)}</p>{activePoint.type === 'traffic' && <div className="camera-atlas-snapshot"><strong>OFFICIAL CAMERA STILL</strong>{stillBusy ? <p>Loading fresh TxDOT image…</p> : stillUrl ? <><img src={stillUrl} alt={'TxDOT public camera still for '+activePoint.name}/><small>Still image retrieved on selection. Not a live video stream.</small></> : <p>{stillError || 'No directly accessible camera image linked to this location. Open the official TxDOT viewer below.'}</p>}</div>}<button type="button" className="camera-atlas-copy" onClick={()=>void copyCameraDetails()}><Copy size={13}/> COPY CAMERA RECORD</button>{copyMessage && <p role="status">{copyMessage}</p>}<p><strong>Source:</strong> {activePoint.source}</p><p><strong>Evidence:</strong> {activePoint.confidence.replaceAll('_',' ')}</p><p><strong>Manufacturer:</strong> {activePoint.manufacturer || 'Unknown / not established'}</p><p><strong>Access:</strong> {activePoint.access.replaceAll('_',' ')}</p><p><strong>Retrieved:</strong> {new Date(activePoint.retrieved_at).toLocaleString()}</p><a href={activePoint.source_url} target="_blank" rel="noreferrer">VIEW ORIGINAL SOURCE <ExternalLink size={13}/></a>{activePoint.viewer_url&&<a href={activePoint.viewer_url} target="_blank" rel="noreferrer">OPEN PUBLIC VIEWER <ExternalLink size={13}/></a>}</div>:<div className="camera-atlas-panel"><small>SELECT A MAP PIN</small><p>Choose a traffic or ALPR location to inspect its source, coordinates, access rights and provenance. Public ALPR records are not footage, plate data or government-confirmed inventory.</p></div>}
         <div className="camera-atlas-panel"><small>OFFICIAL AND DOCUMENTATION LINKS</small>{catalog.map(c=><a key={c.id} href={c.url} target="_blank" rel="noreferrer"><span>{c.title}<small>{c.label}</small></span><ExternalLink size={13}/></a>)}</div>
       </aside>
     </div>
