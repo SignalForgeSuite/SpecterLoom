@@ -301,3 +301,24 @@ export async function fetchOfficialCameraSnapshot(district: string, icdId: strin
   if (!blob.type.includes('image/jpeg')) throw new Error('Camera did not return a JPEG image')
   return blob
 }
+
+
+export interface VigilanceSignalObservation {
+  id: number; label: string; source_id: string; source_reference: string | null
+  observed_at: string; retrieved_at: string; verification_state: string
+  freshness_state: string; severity: string | null; distance_km: number
+}
+export interface VigilanceSignalEvent {
+  event_type: string; date: string; grouping_method: string; grouping_disclaimer: string
+  observation_ids: number[]; sources: string[]; nearest_km: number
+  observations: VigilanceSignalObservation[]
+  signal_brief: {known: string[]; unknown: string[]; suggested_checks: string[]; source_observation_ids: number[]; method: string}
+}
+export interface VigilanceResponse {
+  zone: {lat: number; lon: number; radius_km: number; saved: boolean}
+  retrieved_at: string; scanned: number; events: VigilanceSignalEvent[]; truncated: boolean; disclaimer: string
+}
+export function getVigilanceSignals(lat: number, lon: number, radiusKm: number): Promise<VigilanceResponse> {
+  const query = new URLSearchParams({lat: String(lat), lon: String(lon), radius_km: String(radiusKm)})
+  return get(`/vigilance/signals?${query.toString()}`)
+}
