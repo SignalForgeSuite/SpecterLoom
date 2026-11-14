@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Radar, RefreshCw, MapPin, ExternalLink, ShieldAlert } from 'lucide-react'
+import { FaaOperationsPanel } from './FaaOperationsPanel'
 import { getVigilanceSignals, type VigilanceResponse } from '../api'
 
 const INITIAL = { lat: '32.82', lon: '-97.20', radius: '40' }
@@ -32,6 +33,7 @@ export function VigilanceWorkspace() {
   }
   const event = selected === null ? null : result?.events[selected]
   return <section className="module-workspace vigilance-workspace">
+    <FaaOperationsPanel />
     <header className="vigilance-header"><div><small>INTELLIGENCE ORCHESTRATION / READ-ONLY PILOT</small><h1><Radar size={23} /> Vigilance</h1><p>Explore existing, source-backed Monitor observations within a temporary geographic Watch Zone. This is not live alerting.</p></div><button onClick={run} disabled={loading}><RefreshCw size={15} /> {loading ? 'CHECKING…' : 'REFRESH ZONE'}</button></header>
     <form className="vigilance-zone" onSubmit={e => { e.preventDefault(); run() }}>
       <label>Latitude<input aria-label="Watch zone latitude" inputMode="decimal" value={coords.lat} onChange={e => setCoords(c => ({ ...c, lat: e.target.value }))}/></label>
