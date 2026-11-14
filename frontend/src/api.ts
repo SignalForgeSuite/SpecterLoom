@@ -322,3 +322,16 @@ export function getVigilanceSignals(lat: number, lon: number, radiusKm: number):
   const query = new URLSearchParams({lat: String(lat), lon: String(lon), radius_km: String(radiusKm)})
   return get(`/vigilance/signals?${query.toString()}`)
 }
+
+export interface FaaAirportEvent {
+  airport: string; event_type: string; event_id: string | null; reason: string
+  start_time: string | null; end_time: string | null; updated_at: string | null; source_url: string
+}
+export interface FaaEventsResponse {
+  status: 'OK' | 'STALE' | 'UNAVAILABLE'; checked_at: string; last_success_at?: string | null
+  source_url: string; provider: string; disclaimer: string; airports: string[]
+  all_airport_event_count: number; events: FaaAirportEvent[]
+}
+export function getFaaAirportEvents(airports = 'DFW,DAL,AUS'): Promise<FaaEventsResponse> {
+  return get(`/aviation/faa-events?airports=${encodeURIComponent(airports)}`)
+}
