@@ -36,6 +36,10 @@ function MonitorContent({ user, onOpenInvestigation, onOpenModule, view }: { use
         <button type="button" onClick={() => onOpenModule('timeline')}>EVENT TIMELINE ↗</button>
         <button type="button" onClick={() => onOpenModule('global-context')}>COUNTRY INTELLIGENCE ↗</button>
       </nav>
+      <section aria-label="Operator video watch links" className="monitor-workspace-shortcuts">
+        <span>OPERATOR VIDEO WATCH · EXTERNAL SOURCE · LIVE STATUS UNVERIFIED</span>
+        <a href="https://www.youtube.com/watch?v=4lqVutyCKiQ" target="_blank" rel="noopener noreferrer" aria-label="Open saved YouTube stream in a new tab">OPEN SAVED YOUTUBE STREAM ↗</a>
+      </section>
       <div className="monitor-layout"><LayerFilters /><MonitorMap /><MonitorInspector onHandoff={(request) => { if (request.action === 'ADD_TO_CASE') setHandoff(request.observation) }} /><TimelinePanel /></div>
     </> : view === 'timeline' ? <>
       <WorkspaceIntroduction eyebrow="EVIDENCE / SOURCE TIME" title="Event Timeline" description="Review source-reported events, inspect their provenance, and preserve selected observations to a case." onOpenModule={onOpenModule} />
